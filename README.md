@@ -16,7 +16,7 @@ application or as a server.
 
 ## Installation
 
-> **Not published yet.** `@beesionllc/ai-gateway` is not on npmjs.org.
+> **Release candidate.** Version 2.0.0 is not final yet: test it before using it in production.
 
 ```sh
 npm install @beesionllc/ai-gateway @beesionllc/commons
