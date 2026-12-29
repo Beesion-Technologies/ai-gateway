@@ -33,7 +33,7 @@
     "@beesionllc/commons": "^6.0.0-rc.1"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.78.0",
+    "@anthropic-ai/sdk": "^0.137.0",
     "@azure/msal-node": "^7.2.5",
     "@google/generative-ai": "^0.24.1",
     "@hapi/hapi": "^21.4.7",
@@ -73,7 +73,7 @@
   },
   "devDependencies": {
     "@beesionllc/commons": "6.0.0-rc.1",
-    "@types/node": "20.11.17",
+    "@types/node": "20.19.43",
     "glob": "^14.0.9",
     "jest": "^29.7.0",
     "rimraf": "^6.1.2",
