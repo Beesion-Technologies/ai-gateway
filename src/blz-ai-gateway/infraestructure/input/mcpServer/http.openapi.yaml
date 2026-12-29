@@ -1,0 +1,169 @@
+openapi: 3.0.3
+info:
+  title: McpServer REST API
+  description: |
+    **Stateless** HTTP/REST transport exposed by **McpServerHttpAdapter** for
+    `McpRestServer` (OpenAPI/Swagger → MCP bridge). Every request is independent:
+    no persistent connection is kept. It implements the complete
+    **MCP JSON-RPC 2.0** protocol on a single endpoint, `POST {base}/mcp`.
+
+    ### Authentication (Auth A)
+    Set with the `auth` option of the constructor (`bearer` / `basic` / `apikey`).
+    Without it, the server is open.
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Current host (same origin that serves this Swagger UI)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+
+    GatewayStatus:
+      type: object
+      description: Free-form status object returned by McpRestServer.getStatus()
+
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method, id]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          description: MCP method (see the table)
+        params:
+          type: object
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        method: tools/call
+        params:
+          name: weather
+          arguments:
+            city: Madrid
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Present on success
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        result:
+          content: []
+
+# ═══════════════════════════════════════════════════════════════════════════════
+paths:
+
+  /mcp:
+    post:
+      tags: [MCP JSON-RPC]
+      summary: Send a JSON-RPC 2.0 message (MCP protocol)
+      description: |
+        Single endpoint that implements the MCP protocol over JSON-RPC 2.0.
+        Messages without an `id` (notifications) are acknowledged with `204 No Content`.
+
+        ### Supported methods
+
+        | Method | Description |
+        |--------|-------------|
+        | `initialize` | Initial handshake — returns capabilities and serverInfo |
+        | `ping` | Keep-alive |
+        | `tools/list` | Lists the exposed tools |
+        | `tools/call` | Calls a tool |
+        | `resources/list` | Lists the exposed resources |
+        | `resources/templates/list` | Lists the resource templates |
+        | `resources/read` | Reads a resource by URI |
+        | `resources/subscribe` | Subscribes to the changes of a resource |
+        | `resources/unsubscribe` | Cancels a subscription |
+        | `prompts/list` | Lists the exposed prompts |
+        | `prompts/get` | Gets/runs a prompt |
+        | `logging/setLevel` | Sets the logging level |
+        | `completion/complete` | Requests a completion |
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+            examples:
+              initialize:
+                summary: Initial handshake
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: initialize
+                  params: {}
+              tools_list:
+                summary: List the tools
+                value:
+                  jsonrpc: '2.0'
+                  id: 2
+                  method: tools/list
+                  params: {}
+              tools_call:
+                summary: Call a tool
+                value:
+                  jsonrpc: '2.0'
+                  id: 3
+                  method: tools/call
+                  params:
+                    name: weather
+                    arguments:
+                      city: Madrid
+      responses:
+        '200':
+          description: JSON-RPC response (success or protocol error)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+        '204':
+          description: Notification accepted (no id, no response body)
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /status:
+    get:
+      tags: [Utilidades]
+      summary: Status of the MCP server
+      responses:
+        '200':
+          description: Current status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GatewayStatus' }

@@ -1,0 +1,28 @@
+id: NLLB
+domain: translation
+name: NLLB-200 (self-hosted translation)
+description: |
+  Self-hosted NLLB-200 translation service. Unlike the other adapters,
+  llm.model is not a model identifier — it is a "src>tgt" language-pair
+  selector (e.g. "es>en"); the service itself only ever serves one model.
+  NOTE: not currently registered in AiGatewayBuilder (pre-existing gap, see
+  CLAUDE.md), so this card won't appear via llmListProviders() until it is.
+provider:
+  organization: Meta AI (NLLB-200, open source)
+  url: https://github.com/facebookresearch/fairseq/tree/nllb
+pricing:
+  type: self-hosted
+  plan: null
+capabilities:
+  - Text translation across ~13 supported languages
+models:
+  - id: "src>tgt"
+    name: Language pair selector
+    default: true
+    description: >
+      llm.model must be a "src>tgt" pair, e.g. "es>en" or "pt-br>en". Supported
+      codes: en, es, es-co, es-ar, pt, pt-br, fr, de, it, zh, ja, ko, ar.
+links:
+  documentation: null
+  dashboard: null
+  demo: null

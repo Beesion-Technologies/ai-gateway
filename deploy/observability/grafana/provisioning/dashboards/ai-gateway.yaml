@@ -1,0 +1,13 @@
+# Grafana dashboard provider for the AI Gateway dashboards (file provisioning).
+# Mount ../dashboards at the path below (or change it) and this file under
+# <grafana>/provisioning/dashboards/.
+apiVersion: 1
+providers:
+  - name: ai-gateway
+    folder: AI Gateway
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards/ai-gateway
+      foldersFromFilesStructure: false

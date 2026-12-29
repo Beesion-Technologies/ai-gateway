@@ -1,0 +1,294 @@
+asyncapi: 3.0.0
+
+info:
+  title: AiGateway WebSocket API
+  version: 1.0.0
+  description: |
+    **WebSocket** transport exposed by **AiGatewayWebSocketAdapter**.
+    Exposes the same methods as `AiGatewayHttpSseAdapter` (JSON-RPC 2.0-like,
+    without the `jsonrpc` envelope) through the `AiGatewayDispatcher` dispatcher, plus a
+    second channel, `/sessions`, used by `GatewayClient` (registration of active sessions,
+    unrelated to running MCP/A2A).
+
+    WebSocket has no standard equivalent to Swagger — this **AsyncAPI** document
+    fills that role: it describes channels, messages and their payloads the same way
+    `http.openapi.yaml` describes the REST endpoints.
+
+    ### Authentication
+    Same as `AiGatewayHttpAdapter` — checked during the HTTP upgrade handshake
+    (`Authorization` header). The connection is rejected with `401` before the upgrade completes.
+
+servers:
+  current:
+    host: '{host}:{port}'
+    protocol: ws
+    description: >-
+      This deployment's own host:port — same origin that serves this
+      AsyncAPI docs page over HTTP (AiGatewayWebSocketAdapter runs one
+      http.createServer and attaches the WS upgrade to it).
+    variables:
+      host:
+        default: localhost
+        description: Host/IP of this AiGateway instance
+      port:
+        default: '5003'
+        description: >-
+          webSocket transport port (AiGatewayWebSocketAdapter's own
+          constructor default is 5003 — e.g. 5013 for blz-ai-gateway's
+          docker-compose lab)
+
+defaultContentType: application/json
+
+channels:
+  aiGatewayRpc:
+    address: /
+    description: |
+      Main JSON-RPC channel. One `request` message per call; the server
+      replies asynchronously with `response` (correlated by `id`).
+
+      ### Available methods (AiGatewayDispatcher)
+
+      **MCP — connections**
+      | Method | Description |
+      |---|---|
+      | `mcp.addConnection` | Register an MCP connection |
+      | `mcp.getConnection` | Get a connection |
+      | `mcp.updateConnection` | Update a connection |
+      | `mcp.removeConnection` | Delete (soft-delete) a connection |
+      | `mcp.refreshConnection` | Refresh the capabilities of a connection |
+      | `mcp.listConnectionNames` | List connection names |
+      | `mcp.searchConnections` | Search connections |
+      | `mcp.listTransportNames` | List the available transport adapters |
+
+      **MCP — tools / resources / prompts**
+      | Method | Description |
+      |---|---|
+      | `mcp.listTools` / `mcp.getTool` / `mcp.saveTool` / `mcp.callTool` / `mcp.searchTools` | Manage and call tools |
+      | `mcp.listResources` / `mcp.readResource` / `mcp.saveResource` / `mcp.searchResources` | Manage and read resources |
+      | `mcp.listPrompts` / `mcp.getPrompt` / `mcp.savePrompt` / `mcp.searchPrompts` | Manage and run prompts |
+      | `mcp.restServerRegisterService` | Register an OpenAPI service as MCP tools |
+
+      **A2A — connections / agents**
+      | Method | Description |
+      |---|---|
+      | `a2a.addConnection` / `a2a.getConnection` / `a2a.updateConnection` / `a2a.removeConnection` / `a2a.listConnectionNames` / `a2a.searchConnections` / `a2a.listTransportNames` | Manage A2A connections |
+      | `a2a.register` | Register a remote agent |
+      | `a2a.listCards` / `a2a.getCard` / `a2a.searchCards` | Discover agent cards |
+      | `a2a.welcome` | Welcome flow of a skill |
+      | `a2a.searchSkills` | Search skills across agents |
+
+      **A2A — tasks**
+      | Method | Description |
+      |---|---|
+      | `a2a.sendTask` | Send a task to an agent |
+      | `a2a.getTask` / `a2a.cancelTask` / `a2a.deleteTask` | Get/cancel/delete a task |
+      | `a2a.replyTask` | Reply to an input-required task |
+      | `a2a.failTask` | Mark a task as failed |
+      | `a2a.send` | Send a message within an existing task |
+      | `a2a.callTool` | Call an MCP tool on behalf of an A2A task |
+      | `a2a.delegateTask` | Delegate a task to another agent |
+
+      **A2A — trace / authorization / approvals / conversations**
+      | Method | Description |
+      |---|---|
+      | `a2a.getTrace` / `a2a.deleteTrace` | Execution trace of a task |
+      | `a2a.loadAuthorization` | Load the RBAC configuration |
+      | `a2a.addRole` / `a2a.listRoles` / `a2a.getRole` / `a2a.updateRole` / `a2a.deleteRole` / `a2a.searchRoles` | Manage roles |
+      | `a2a.addPermission` / `a2a.listPermissions` / `a2a.getPermission` / `a2a.updatePermission` / `a2a.deletePermission` / `a2a.searchPermissions` | Manage permissions |
+      | `a2a.isToolAllowed` / `a2a.isSkillAllowed` | Check authorization |
+      | `a2a.getTool` | A tool by its registered name, as the caller of the task sees it (tool transformation set in `rolesOverride.toolTransformation`, or that of its Tenant); `null` if it is hidden |
+      | `a2a.listToolsForRole` / `a2a.listSkillsForRole` / `a2a.listResourcesForRole` / `a2a.listPromptsForRole` | List the effective access of a role |
+      | `a2a.getPendingApprovals` / `a2a.getApproval` / `a2a.approveTask` / `a2a.rejectTask` | Approval gate |
+      | `a2a.createConversation` / `a2a.getConversation` / `a2a.getConversationByCode` / `a2a.insertExchange` / `a2a.getExchange` / `a2a.updateExchange` | Conversation history |
+
+      **LLM / Gateway / Sessions**
+      | Method | Description |
+      |---|---|
+      | `llm.call` | Call an LLM directly (without an A2A agent). `debug: true` adds `secureDataDebug` (if `security.dataProtectionDebug` is on) |
+      | `security.dataProtection.get` / `security.dataProtection.set` / `security.dataProtection.reset` | Default Secure Data assignment: view it, change it (`{ configuration, version }`, or a whole policy, which is published as the next version of `default`) or go back to the one in the config — without a redeploy |
+      | `security.dataProtection.selfTest` | Run the test cases of the policy (the current one, or `{ policy }`, a draft that is not applied) |
+      | `security.dataProtection.preview` | Try the policy on a text (`{ text \| messages, llmResponse?, policy? }`) without calling the LLM |
+      | `security.dataProtection.configurations.list` / `.get` / `.create` / `.remove` | Secure Data configurations (`{ name }`) |
+      | `security.dataProtection.drafts.get` / `.save` / `.remove` | Draft of a configuration (`{ name, policy \| policyYaml, baseVersion? }`) |
+      | `security.dataProtection.versions.list` / `.get` / `.publish` / `.retire` | Versions (`{ name, version?, range?, bump?, notes? }`) |
+      | `security.dataProtection.tests.list` / `.create` / `.update` / `.remove` | Test cases by configuration and range (`{ name, id?, version?, test }`) |
+      | `tenant.dataProtection.get` / `.set` / `.reset` | Secure Data version assigned to a Tenant (`{ tenantId, ref }`) |
+      | `mcp.toolTransformations.configurations.list` / `.get` / `.create` / `.update` / `.remove` | MCP tool transformation configurations (`{ name, description? }`) |
+      | `mcp.toolTransformations.drafts.get` / `.save` / `.remove` | Draft of a configuration (`{ name, document \| documentYaml, baseVersion?, fromVersion? }`) |
+      | `mcp.toolTransformations.versions.list` / `.get` / `.publish` / `.retire` | Versions (`{ name, version?, range?, bump?, notes? }`) |
+      | `mcp.toolTransformations.preview` | What a transformation does to a tool, without calling the MCP server (`{ tool, configuration, version \| draft \| document, args?, result?, error? }`) |
+      | `mcp.toolTransformations.selfTest` | Runs the cases of `configuration@version` on an unsaved document (`{ document \| documentYaml, configuration, version }`) |
+      | `mcp.toolTransformations.versions.selfTest` | Runs the test cases of a version or of the draft (`{ name, version \| 'draft' }`) |
+      | `mcp.toolTransformations.tests.list` / `.create` / `.update` / `.remove` | Test cases (`{ name, version?, id?, test }`; `test.caseYaml` = args, result, error and expect in YAML) |
+      | `tenant.toolTransformation.get` / `.set` / `.reset` | Tool transformation version assigned to a Tenant (`{ tenantId, ref }`); without one, nothing is transformed |
+      | `gateway.getStatus` | Status of the gateway |
+      | `gateway.getUserInfo` | Metadata of the authenticated principal |
+      | `gateway.listSessions` / `gateway.getSession` / `gateway.deleteSession` / `gateway.cleanOrphanSessions` | Manage `GatewayClient` sessions |
+    messages:
+      request:
+        $ref: '#/components/messages/JsonRpcRequest'
+      response:
+        $ref: '#/components/messages/JsonRpcResponse'
+
+  aiGatewaySessions:
+    address: /sessions
+    description: |
+      Secondary channel used by `GatewayClient` to register an active session
+      (logical name, repository, solution) and keep a heartbeat (`session.ping`).
+      It does not share a method namespace with the main channel — it is a protocol for
+      presence/registration, not for running MCP/A2A.
+    messages:
+      sessionRegister:
+        $ref: '#/components/messages/SessionRegister'
+      sessionRegistered:
+        $ref: '#/components/messages/SessionRegistered'
+      sessionPing:
+        $ref: '#/components/messages/SessionPing'
+      sessionPong:
+        $ref: '#/components/messages/SessionPong'
+
+operations:
+  sendRpcRequest:
+    action: send
+    channel:
+      $ref: '#/channels/aiGatewayRpc'
+    summary: The client sends a JSON-RPC call
+    messages:
+      - $ref: '#/channels/aiGatewayRpc/messages/request'
+  receiveRpcResponse:
+    action: receive
+    channel:
+      $ref: '#/channels/aiGatewayRpc'
+    summary: The server replies asynchronously (correlated by id)
+    messages:
+      - $ref: '#/channels/aiGatewayRpc/messages/response'
+  sendSessionRegister:
+    action: send
+    channel:
+      $ref: '#/channels/aiGatewaySessions'
+    summary: First message of the client after connecting — registers name/repo/solution
+    messages:
+      - $ref: '#/channels/aiGatewaySessions/messages/sessionRegister'
+  receiveSessionRegistered:
+    action: receive
+    channel:
+      $ref: '#/channels/aiGatewaySessions'
+    summary: Confirmation from the server with the assigned sessionId
+    messages:
+      - $ref: '#/channels/aiGatewaySessions/messages/sessionRegistered'
+  sendSessionPing:
+    action: send
+    channel:
+      $ref: '#/channels/aiGatewaySessions'
+    summary: Periodic heartbeat of the client
+    messages:
+      - $ref: '#/channels/aiGatewaySessions/messages/sessionPing'
+  receiveSessionPong:
+    action: receive
+    channel:
+      $ref: '#/channels/aiGatewaySessions'
+    summary: Reply of the server to the heartbeat
+    messages:
+      - $ref: '#/channels/aiGatewaySessions/messages/sessionPong'
+
+components:
+  messages:
+    JsonRpcRequest:
+      summary: Call to an AiGateway method
+      payload:
+        $ref: '#/components/schemas/JsonRpcRequest'
+    JsonRpcResponse:
+      summary: Result or error of a call
+      payload:
+        $ref: '#/components/schemas/JsonRpcResponse'
+    SessionRegister:
+      summary: Session registration (optional; generated after 5s if it is not sent)
+      payload:
+        type: object
+        properties:
+          method:
+            type: string
+            enum: [session.register]
+          params:
+            type: object
+            properties:
+              name: { type: string }
+              repository: { type: string }
+              solution: { type: string }
+    SessionRegistered:
+      summary: Registration confirmation
+      payload:
+        type: object
+        properties:
+          method:
+            type: string
+            enum: [session.registered]
+          params:
+            type: object
+            properties:
+              sessionId: { type: string }
+              name: { type: string }
+              username: { type: string }
+              roles:
+                type: array
+                items: { type: string }
+    SessionPing:
+      payload:
+        type: object
+        properties:
+          method:
+            type: string
+            enum: [session.ping]
+    SessionPong:
+      payload:
+        type: object
+        properties:
+          method:
+            type: string
+            enum: [session.pong]
+          params:
+            type: object
+            properties:
+              ts: { type: integer }
+
+  schemas:
+    JsonRpcRequest:
+      type: object
+      required: [id, method]
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          description: AiGateway method (see the table in the channel description)
+        params:
+          type: object
+        metadata:
+          type: object
+          description: Optional metadata of the client (sessionId, rolesOverride — only honored for trusted connections)
+      example:
+        id: 1
+        method: mcp.callTool
+        params:
+          toolName: weather
+          args:
+            city: Madrid
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Present if the call succeeded
+        error:
+          type: string
+          description: Present if the call failed
+      example:
+        id: 1
+        result:
+          content: []

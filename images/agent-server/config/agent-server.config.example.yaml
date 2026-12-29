@@ -1,0 +1,23 @@
+# Agent server: example configuration. $VAR is read from the environment.
+gateway:
+  transport: httpsse
+  host:      $AI_GATEWAY_HOST
+  port:      5012
+  name:      blz-agent-server
+  username:  blz-agent-server
+  password:  $AI_GATEWAY_PASSWORD
+  timeout:   3600000   # 1 hour, in ms
+
+persistence:
+  usecases:
+    agent: { adapter: mongodb, collection: AgentConfigs }
+    task:  { adapter: redis, prefix: "agent:tasks:" }
+    state: { adapter: redis, prefix: "agent:state:" }
+  connections:
+    mongodb: $MONGODB_CONNECTION
+    redis:   $REDIS_CONNECTION
+
+transports:
+  http:      { port: 4011, host: 0.0.0.0 }
+  httpSse:   { port: 4012, host: 0.0.0.0 }
+  webSocket: { port: 4013, host: 0.0.0.0 }

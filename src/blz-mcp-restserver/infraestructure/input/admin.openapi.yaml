@@ -1,0 +1,302 @@
+openapi: 3.0.3
+info:
+  title: McpRestServer Admin API
+  description: |
+    Admin/UI API exposed by **McpRestServerAdminHttpAdapter** (Hapi.js) for
+    `McpRestServer` — registers REST services (converting their
+    OpenAPI/Swagger spec into MCP tools) and manages the resulting tools.
+
+    Distinct from the generic MCP JSON-RPC protocol (`tools/list`,
+    `tools/call`, ...) exposed by `httpSse`/`webSocket` — this is the
+    management surface for what those transports serve.
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Current host (same origin that serves this Swagger UI)
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+
+    ServiceConfig:
+      type: object
+      required: [name, swaggerUrl, baseUrl]
+      properties:
+        name:
+          type: string
+        swaggerUrl:
+          oneOf:
+            - type: string
+              format: uri
+            - type: object
+          description: URL to fetch the OpenAPI/Swagger spec from, or the spec object itself
+        baseUrl:
+          type: string
+          format: uri
+        auth:
+          type: object
+          description: Bearer/basic/apikey auth config forwarded on every generated tool's call
+        transformConfig:
+          type: object
+          description: Operation → tool transform rules (see Transformers.js)
+      example:
+        name: debtorManagement
+        swaggerUrl: https://api.example.com/v3/api-docs
+        baseUrl: https://api.example.com
+
+    ServiceDocument:
+      type: object
+      properties:
+        name: { type: string }
+        baseUrl: { type: string }
+        swaggerUrl: { type: string, nullable: true }
+        healthy: { type: boolean }
+        registeredAt: { type: string, format: date-time }
+        lastCheck: { type: string, format: date-time }
+
+    RefreshResult:
+      type: object
+      properties:
+        tools:
+          type: array
+          items: { type: object }
+        skipped:
+          type: array
+          items: { type: object }
+
+    SearchResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { type: object }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    Tool:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        inputSchema: { type: object }
+        groupName: { type: string }
+        enabled: { type: boolean }
+
+    GatewayStatus:
+      type: object
+      description: Free-form status object returned by McpRestServer.getStatus()
+
+# ═══════════════════════════════════════════════════════════════════════════════
+paths:
+
+  /mcp/rest-server/service:
+    post:
+      tags: [Services]
+      summary: Register a REST service
+      description: |
+        Registers a service by fetching its Swagger/OpenAPI spec and generating
+        MCP tools from it. The tools are available immediately through the
+        list and call endpoints (`tools/list`,
+        `tools/call`) of the MCP protocol.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceConfig'
+      responses:
+        '201':
+          description: Service registered — tools generated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefreshResult' }
+        '500':
+          description: The spec could not be fetched or parsed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    get:
+      tags: [Services]
+      summary: Search the registered services
+      description: |
+        Search paginated by offset. Supports partial,
+        case-insensitive matches on `name`/`description`, and filtering by `tags`.
+      parameters:
+        - name: name
+          in: query
+          schema: { type: string }
+        - name: description
+          in: query
+          schema: { type: string }
+        - name: tags
+          in: query
+          schema: { type: string }
+          description: Comma-separated list
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: view
+          in: query
+          schema: { type: string, enum: [simple] }
+      responses:
+        '200':
+          description: Search result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+
+  /mcp/rest-server/service/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Services]
+      summary: Get a service by name
+      description: Returns the configuration of the registered service.
+      responses:
+        '200':
+          description: Service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceDocument' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Services]
+      summary: Delete a service
+      description: Deletes the service and all its tools.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { deleted: { type: boolean } }
+
+  /mcp/rest-server/service/{name}/refresh:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Services]
+      summary: Refresh the tools of a service
+      description: |
+        Recompiles the transformers and regenerates the tools from the
+        Swagger/OpenAPI spec already stored for this service.
+      responses:
+        '200':
+          description: Tools regenerated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefreshResult' }
+        '404':
+          description: Service not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /mcp/rest-server/tool:
+    get:
+      tags: [Tools]
+      summary: Search MCP tools (for the admin/UI)
+      description: |
+        Search paginated by offset. Supports partial,
+        case-insensitive sobre `name`/`description`, match exacto sobre
+        `groupName`, and filtering by `tags`/`enabled`.
+      parameters:
+        - name: groupName
+          in: query
+          schema: { type: string }
+        - name: name
+          in: query
+          schema: { type: string }
+        - name: description
+          in: query
+          schema: { type: string }
+        - name: tags
+          in: query
+          schema: { type: string }
+          description: Comma-separated list
+        - name: enabled
+          in: query
+          schema: { type: boolean }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: view
+          in: query
+          schema: { type: string, enum: [simple] }
+      responses:
+        '200':
+          description: Search result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+    post:
+      tags: [Tools]
+      summary: Update an existing MCP tool
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Tool' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { saved: { type: boolean } }
+
+  /mcp/rest-server/tool/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Tools]
+      summary: Get a tool by name
+      responses:
+        '200':
+          description: Tool
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tool' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /status:
+    get:
+      tags: [Utilidades]
+      summary: Status of the MCP server
+      responses:
+        '200':
+          description: Current status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GatewayStatus' }

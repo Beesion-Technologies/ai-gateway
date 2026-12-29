@@ -1,0 +1,127 @@
+asyncapi: 3.0.0
+
+info:
+  title: AgentServer WebSocket API
+  version: 1.0.0
+  description: |
+    **WebSocket** transport exposed by **AgentServerWebSocketAdapter** for
+    any `IAgentServer`. A single channel, JSON-RPC-like (without the `jsonrpc` envelope),
+    handled by the same `AgentServerDispatcher` as the HTTP and SSE adapters.
+
+    ### Authentication (Auth A)
+    Checked during the HTTP upgrade handshake, with the `auth` option of the constructor
+    (`bearer` / `basic` / `apikey`). The connection is rejected with `401` before the upgrade.
+
+servers:
+  current:
+    host: '{host}:{port}'
+    protocol: ws
+    description: >-
+      This deployment's own host:port — same origin that serves this
+      AsyncAPI docs page over HTTP (AgentServerWebSocketAdapter runs one
+      http.createServer and attaches the WS upgrade to it).
+    variables:
+      host:
+        default: localhost
+        description: Host/IP of this AgentServer instance
+      port:
+        default: '3000'
+        description: >-
+          webSocket transport port (AgentServerWebSocketAdapter's own
+          constructor default is 3000 — e.g. 4013 for blz-agent-server's
+          docker-compose lab)
+
+defaultContentType: application/json
+
+channels:
+  agentServerRpc:
+    address: /
+    description: |
+      ### Available methods (AgentServerDispatcher)
+
+      | Method | Description |
+      |--------|-------------|
+      | `agents.saveAgent` | Creates/updates the definition of an agent |
+      | `agents.deleteAgent` | Deletes an agent |
+      | `agents.getAgent` | Gets the definition of an agent |
+      | `agents.getCard` | Gets the agent card (A2A discovery) |
+      | `agents.welcome` | Runs the welcome flow of a skill |
+      | `tasks.send` | Sends a task to the agent |
+      | `tasks.get` | Gets the status of a task |
+      | `tasks.cancel` | Cancels a task |
+      | `tasks.fail` | Forces the failed status of a task |
+      | `tasks.delete` | Deletes a task |
+      | `tasks.reply` | Replies to an input-required task |
+      | `tasks.getTrace` | Gets the execution trace |
+      | `tasks.deleteTrace` | Deletes the trace of a task |
+    messages:
+      request:
+        $ref: '#/components/messages/JsonRpcRequest'
+      response:
+        $ref: '#/components/messages/JsonRpcResponse'
+
+operations:
+  sendRpcRequest:
+    action: send
+    channel:
+      $ref: '#/channels/agentServerRpc'
+    summary: The client sends a JSON-RPC call
+    messages:
+      - $ref: '#/channels/agentServerRpc/messages/request'
+  receiveRpcResponse:
+    action: receive
+    channel:
+      $ref: '#/channels/agentServerRpc'
+    summary: The server replies asynchronously (correlated by id)
+    messages:
+      - $ref: '#/channels/agentServerRpc/messages/response'
+
+components:
+  messages:
+    JsonRpcRequest:
+      summary: Call to an AgentServerDispatcher method
+      payload:
+        $ref: '#/components/schemas/JsonRpcRequest'
+    JsonRpcResponse:
+      summary: Result or error of a call
+      payload:
+        $ref: '#/components/schemas/JsonRpcResponse'
+
+  schemas:
+    JsonRpcRequest:
+      type: object
+      required: [id, method]
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          description: AgentServerDispatcher method (see the table in the channel description)
+        params:
+          type: object
+      example:
+        id: 1
+        method: tasks.send
+        params:
+          payload:
+            text: Hello
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Present if the call succeeded
+        error:
+          type: string
+          description: Present if the call failed
+      example:
+        id: 1
+        result:
+          id: task-123
+          status: submitted

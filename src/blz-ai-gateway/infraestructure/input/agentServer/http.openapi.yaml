@@ -1,0 +1,408 @@
+openapi: 3.0.3
+info:
+  title: AgentServer API
+  description: |
+    Stateless REST API exposed by **AgentServerHttpAdapter** for any `IAgentServer`
+    (used by `blz-agent-server`). Each request is independent — no persistent
+    connection is maintained.
+
+    ### Authentication (Auth A)
+    Set with the `auth` option of the constructor:
+    - `{ type: 'bearer', token }`
+    - `{ type: 'basic', username, password }`
+    - `{ type: 'apikey', header, value }`
+
+    Without `auth`, the server is open. When it is set,
+    every invalid request gets a `401`.
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Current host (same origin that serves this Swagger UI)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    basicAuth:
+      type: http
+      scheme: basic
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+
+    AgentDefinition:
+      type: object
+      description: Complete definition of an agent (name, skills, model, pipeline, etc.)
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+
+    AgentCard:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        skills:
+          type: array
+          items:
+            type: object
+
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [submitted, working, input-required, completed, canceled, failed]
+        payload:
+          type: object
+        result:
+          description: Present once the task completes
+
+    Trace:
+      type: object
+      description: List of trace events of a task
+      properties:
+        taskId:
+          type: string
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                example: llm_call
+              timestamp:
+                type: string
+                format: date-time
+              data:
+                type: object
+
+    GatewayStatus:
+      type: object
+      description: Free-form status object returned by AgentServer.getStatus()
+
+# ═══════════════════════════════════════════════════════════════════════════════
+paths:
+
+  /agents/load:
+    post:
+      tags: [Agents]
+      summary: Load/save the definition of an agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentDefinition'
+      responses:
+        '200':
+          description: Agent saved
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /agents/{agentName}:
+    parameters:
+      - name: agentName
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Agents]
+      summary: Get the definition of an agent
+      responses:
+        '200':
+          description: Definition of the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDefinition' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Agents]
+      summary: Delete an agent
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /agent-cards:
+    get:
+      tags: [Discovery]
+      summary: Catalog of the Agent Cards of this server (for agent registries)
+      description: >
+        This is not an A2A operation: A2A publishes one card per agent and leaves the catalog to
+        the "curated registries". The AiGateway (the registry) reads it in
+        POST /a2a/connections/{name}/refresh; the server also publishes its changes.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100, minimum: 1, maximum: 500 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        '200':
+          description: Page of the catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AgentCard' }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+
+  /{agentName}/.well-known/agent-card.json:
+    parameters:
+      - name: agentName
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Discovery]
+      summary: Agent Card (A2A 1.0 discovery)
+      responses:
+        '200':
+          description: Agent card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentCard' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /{agentName}/.well-known/agent.json:
+    parameters:
+      - name: agentName
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Discovery]
+      summary: Agent Card (path from before A2A 1.0, alias of agent-card.json)
+      responses:
+        '200':
+          description: Agent card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentCard' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /{agentName}/welcome:
+    parameters:
+      - name: agentName
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Discovery]
+      summary: Run the welcome flow of a skill
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skill: { type: string }
+                data: { type: object }
+      responses:
+        '200':
+          description: Result of the welcome flow
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /tasks/send:
+    post:
+      tags: [Tasks]
+      summary: Send a task to this agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Payload of the task (the format depends on the skill)
+      responses:
+        '202':
+          description: Task accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+
+  /tasks/{taskId}:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Tasks]
+      summary: Get the status of a task
+      responses:
+        '200':
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Tasks]
+      summary: Delete a task
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /tasks/{taskId}/fail:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Tasks]
+      summary: Force the failed status of a task
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: { type: string }
+      responses:
+        '200':
+          description: Task marked as failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '409':
+          description: The task is already in a terminal status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /tasks/{taskId}/cancel:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Tasks]
+      summary: Cancel a task
+      responses:
+        '200':
+          description: Task canceled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '409':
+          description: The task is already in a terminal status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /tasks/{taskId}/reply:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Tasks]
+      summary: Reply to a task in the input-required status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '202':
+          description: Reply accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '409':
+          description: The task is not waiting for input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /tasks/{taskId}/trace:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Trace]
+      summary: Get the execution trace of a task
+      responses:
+        '200':
+          description: Trace
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trace' }
+    delete:
+      tags: [Trace]
+      summary: Delete the trace of a task
+      responses:
+        '204':
+          description: Deleted
+
+  /status:
+    get:
+      tags: [Utilidades]
+      summary: Status of the agent server
+      responses:
+        '200':
+          description: Current status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GatewayStatus' }

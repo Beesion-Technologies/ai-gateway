@@ -1,0 +1,28 @@
+id: Kokoro
+domain: text-to-speech
+name: Kokoro (self-hosted text-to-speech)
+description: |
+  Self-hosted Kokoro-FastAPI instance, text-to-speech only — the inverse of
+  Whisper (text in, audio out). llm.model is repurposed as the requested
+  voice, since Kokoro itself only ever serves one model ("kokoro"). Returns
+  audio as a data: URL. No token-based usage — reports characterCount instead.
+provider:
+  organization: Kokoro-FastAPI (open source)
+  url: https://github.com/remsky/Kokoro-FastAPI
+pricing:
+  type: self-hosted
+  plan: null
+capabilities:
+  - Text-to-speech synthesis
+models:
+  - id: af_bella
+    name: af_bella
+    default: true
+    description: Default voice for this deployment (llm.model selects the voice, not a model).
+  - id: am_michael
+    name: am_michael
+    description: Alternate voice available on the same "kokoro" model.
+links:
+  documentation: https://github.com/remsky/Kokoro-FastAPI
+  dashboard: null
+  demo: null

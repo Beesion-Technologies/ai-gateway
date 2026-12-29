@@ -1,0 +1,7 @@
+fastapi==0.170.*
+uvicorn[standard]==0.58.*
+torch==2.16.*
+transformers==5.27.*
+einops==0.8.*
+pillow==13.0.*
+accelerate==1.16.*

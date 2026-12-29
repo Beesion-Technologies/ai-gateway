@@ -1,0 +1,137 @@
+asyncapi: 3.0.0
+
+info:
+  title: McpServer WebSocket API
+  version: 1.0.0
+  description: |
+    **WebSocket** transport exposed by **McpServerWebSocketAdapter** for
+    `McpRestServer`. It implements the complete **MCP JSON-RPC 2.0** protocol on a
+    single channel, `{base}/mcp`. Messages without an `id` (notifications) get no response.
+
+    ### Authentication (Auth A)
+    Checked during the HTTP upgrade handshake, with the `auth` option of the constructor
+    (`bearer` / `basic` / `apikey`). The connection is rejected with `401` before the upgrade.
+
+servers:
+  current:
+    host: '{host}:{port}'
+    protocol: ws
+    description: >-
+      This deployment's own host:port — same origin that serves this
+      AsyncAPI docs page over HTTP (McpServerWebSocketAdapter runs one
+      http.createServer and attaches the WS upgrade to it).
+    variables:
+      host:
+        default: localhost
+        description: Host/IP of this McpServer instance
+      port:
+        default: '3000'
+        description: >-
+          webSocket transport port (McpServerWebSocketAdapter's own
+          constructor default is 3000 — e.g. 3013 for blz-mcp-restserver's
+          docker-compose lab, 5015 for blz-ai-gateway's mcpWebSocket)
+
+defaultContentType: application/json
+
+channels:
+  mcpRpc:
+    address: /mcp
+    description: |
+      ### Supported methods
+
+      | Method | Description |
+      |--------|-------------|
+      | `initialize` | Initial handshake — returns capabilities and serverInfo |
+      | `ping` | Keep-alive |
+      | `tools/list` | Lists the exposed tools |
+      | `tools/call` | Calls a tool |
+      | `resources/list` | Lists the exposed resources |
+      | `resources/templates/list` | Lists the resource templates |
+      | `resources/read` | Reads a resource by URI |
+      | `resources/subscribe` | Subscribes to the changes of a resource |
+      | `resources/unsubscribe` | Cancels a subscription |
+      | `prompts/list` | Lists the exposed prompts |
+      | `prompts/get` | Gets/runs a prompt |
+      | `logging/setLevel` | Sets the logging level |
+      | `completion/complete` | Requests a completion |
+    messages:
+      request:
+        $ref: '#/components/messages/JsonRpcRequest'
+      response:
+        $ref: '#/components/messages/JsonRpcResponse'
+
+operations:
+  sendRpcRequest:
+    action: send
+    channel:
+      $ref: '#/channels/mcpRpc'
+    summary: The client sends a JSON-RPC 2.0 message (MCP protocol)
+    messages:
+      - $ref: '#/channels/mcpRpc/messages/request'
+  receiveRpcResponse:
+    action: receive
+    channel:
+      $ref: '#/channels/mcpRpc'
+    summary: The server replies asynchronously (correlated by id); no response if the message was a notification
+    messages:
+      - $ref: '#/channels/mcpRpc/messages/response'
+
+components:
+  messages:
+    JsonRpcRequest:
+      summary: JSON-RPC 2.0 message (MCP protocol)
+      payload:
+        $ref: '#/components/schemas/JsonRpcRequest'
+    JsonRpcResponse:
+      summary: JSON-RPC 2.0 response
+      payload:
+        $ref: '#/components/schemas/JsonRpcResponse'
+
+  schemas:
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+          description: Missing/null for notifications (no response)
+        method:
+          type: string
+        params:
+          type: object
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        method: tools/call
+        params:
+          name: weather
+          arguments:
+            city: Madrid
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Present on success
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        result:
+          content: []

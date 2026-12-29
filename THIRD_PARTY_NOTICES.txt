@@ -1,0 +1,34 @@
+================================================================================
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+================================================================================
+
+Product:      Beesion AI Gateway
+Version:      2.0.0
+Artifact:     npm package @beesionllc/ai-gateway
+
+Beesion AI Gateway is licensed under the Apache License, Version 2.0. See the
+LICENSE and NOTICE files distributed with this product.
+
+This file lists the third-party software copied into this package. The npm
+packages it depends on are not included: npm installs them separately, each one
+with its own license. They are listed in the software bill of materials (SBOM)
+attached to each GitHub Release.
+
+The third-party components are provided "AS IS", without warranty of any kind,
+as stated in their respective licenses.
+
+To report a missing or incorrect notice, contact: info@beesion.com
+
+
+================================================================================
+PART 1: COMPONENT SUMMARY
+================================================================================
+
+Total components: 0
+
+This package does not contain copied third-party software.
+
+
+================================================================================
+END OF THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+================================================================================

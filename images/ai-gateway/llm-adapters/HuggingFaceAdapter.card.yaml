@@ -1,0 +1,28 @@
+id: HuggingFace
+domain: general
+name: Hugging Face
+description: |
+  Hugging Face's Inference Providers router, accessed here through its
+  OpenAI-compatible Chat Completions API. Fronts many third-party inference
+  backends (Together, Replicate, Fireworks, and others) behind a single
+  Hugging Face API token, with a free monthly credit allowance granted to
+  every account.
+provider:
+  organization: Hugging Face
+  url: https://huggingface.co
+pricing:
+  type: free
+  plan: null
+capabilities:
+  - Multi-turn dialogue
+  - Tool use / function calling (varies by the underlying routed model/provider)
+  - Access to thousands of open-source models through one API
+models:
+  - id: "meta-llama/Llama-3.1-8B-Instruct:fastest"
+    name: Llama 3.1 8B Instruct (fastest provider)
+    default: true
+    description: This adapter's default when llm.model is omitted. The router requires a provider-selection suffix (":fastest", ":cheapest", or an explicit provider like ":together") — a bare model id is rejected.
+links:
+  documentation: https://huggingface.co/docs/inference-providers
+  dashboard: https://huggingface.co/settings/tokens
+  demo: null

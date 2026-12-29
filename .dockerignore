@@ -1,0 +1,10 @@
+# Context of the images/ builds (repo root): only package*.json, scripts/, src/ and images/ are used.
+.git
+node_modules
+**/node_modules
+dist
+docs
+deploy
+*.tgz
+.env
+.env*

@@ -1,0 +1,125 @@
+# Grafana Alerting — operational rules for the AI Gateway.
+# Same provisioning format and datasource convention as finops.yaml: every query reads the
+# Prometheus/Mimir datasource whose UID is in GRAFANA_PROMETHEUS_UID. Thresholds are numbers in
+# the rules — edit them for your traffic. Histogram names match both the OTLP translation
+# (…_milliseconds_bucket) and the gateway's own /metrics (…_bucket).
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: ai-gateway-operations
+    folder: AI Gateway
+    interval: 1m
+    rules:
+      - uid: aigw-ops-breaker-open
+        title: LLM provider circuit breaker open
+        condition: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels: { severity: critical, team: ai-gateway }
+        annotations:
+          summary: 'Circuit open for {{ $labels.provider }} {{ $labels.key }}'
+          description: 'Calls to this provider (or key) fail fast with 503 PROVIDER_UNAVAILABLE. Check the provider status, its API key (401/403 cool a key down), and virtual-model fallbacks.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'max by (provider, key) (gateway_circuit_state)' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [1] } }] }
+
+      - uid: aigw-ops-provider-error-rate
+        title: LLM provider error rate above 5 %
+        condition: C
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: '{{ $labels.provider }}: more than 5 % of calls failed in 5 min'
+          description: 'Counts status=error (5xx: provider failures, timeouts, open breakers, output blocked). 4xx rejections by the gateway (quotas, input guardrails, scopes) are status=rejected and not counted. See the "LLM providers" dashboard (errors by code).'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum by (provider) (rate(gateway_llm_requests_total{status="error"}[5m])) / clamp_min(sum by (provider) (rate(gateway_llm_requests_total[5m])), 1e-9)' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0.05] } }] }
+
+      - uid: aigw-ops-ttft-p95
+        title: Time to first token p95 above 5 s
+        condition: C
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: 'Streaming TTFT p95 is {{ $values.A }} ms'
+          description: 'Users wait long before the first token. Check provider latency per model and whether guardrails buffer streams (output block/redact rules).'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'histogram_quantile(0.95, sum by (le) (rate({__name__=~"gateway_llm_ttft(_milliseconds)?_bucket"}[10m])))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [5000] } }] }
+
+      - uid: aigw-ops-usage-write-errors
+        title: Usage records are not being written
+        condition: C
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels: { severity: critical, team: ai-gateway }
+        annotations:
+          summary: 'Usage record writes failing ({{ $values.A }} in 10 min)'
+          description: 'Chargeback and FinOps reports lose data while this lasts. Check the usage store (persistence.usecases.usage) and gateway.usage.dropped.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum(increase(gateway_usage_write_errors_total[10m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: aigw-ops-guardrail-detector-errors
+        title: Guardrail detector failing
+        condition: C
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: 'Content detector {{ $labels.adapter }} is failing'
+          description: 'With failMode open the detector is skipped (less protection); with closed, calls get 503 GUARDRAILS_UNAVAILABLE. Check its /health (also in GET /health/ready).'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum by (adapter) (increase(gateway_guardrails_detector_errors_total[5m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: aigw-ops-store-errors
+        title: Rate-limit / FinOps / cache store failing
+        condition: C
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: 'A shared store (Redis/Valkey) is failing'
+          description: 'Rate limits and quotas follow their failMode (open: not enforced; closed: 503); the response cache becomes a miss. Check GET /health/ready.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum(increase(gateway_ratelimit_store_errors_total[5m])) + sum(increase(gateway_finops_store_errors_total[5m])) + sum(increase(gateway_cache_store_errors_total[5m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }

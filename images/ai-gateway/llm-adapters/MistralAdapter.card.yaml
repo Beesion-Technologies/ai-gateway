@@ -1,0 +1,29 @@
+id: Mistral
+domain: general
+name: Mistral AI
+description: |
+  Mistral's chat models, accessed here through La Plateforme's
+  OpenAI-compatible Chat Completions API. Entry-level models are available
+  on Mistral's free tier, suitable for prototypes and experimentation.
+provider:
+  organization: Mistral AI
+  url: https://mistral.ai
+pricing:
+  type: free
+  plan: null
+capabilities:
+  - Multi-turn dialogue
+  - Tool use / function calling
+  - JSON mode / structured output
+models:
+  - id: mistral-small-latest
+    name: Mistral Small
+    default: true
+    description: Entry-tier model, most consistently available on free/experimental access — this adapter's default when llm.model is omitted.
+  - id: mistral-large-latest
+    name: Mistral Large
+    description: Higher-capability flagship model, for complex reasoning tasks.
+links:
+  documentation: https://docs.mistral.ai
+  dashboard: https://console.mistral.ai/api-keys
+  demo: null

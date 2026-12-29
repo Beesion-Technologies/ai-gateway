@@ -1,0 +1,16 @@
+nlp_engine_name: spacy
+models:
+  - lang_code: en
+    model_name: en_core_web_md
+ner_model_configuration:
+  # en spaCy models use OntoNotes labels.
+  model_to_presidio_entity_mapping:
+    PERSON: PERSON
+    NORP: NRP
+    GPE: LOCATION
+    LOC: LOCATION
+    FAC: LOCATION
+    ORG: ORGANIZATION
+  low_confidence_score_multiplier: 0.4
+  low_score_entity_names: [ORGANIZATION]
+  labels_to_ignore: [CARDINAL, ORDINAL, QUANTITY, PERCENT, MONEY, DATE, TIME, EVENT, WORK_OF_ART, LAW, LANGUAGE, PRODUCT]

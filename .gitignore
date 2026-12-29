@@ -155,3 +155,41 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Build output and local files
+dist/
+hs_err_pid*.log
+.env
+
+# Internal working documents
+/docs/tmp/
+
+# Compressed files
+*.[zZ][iI][pP]
+*.[rR][aA][rR]
+*.7[zZ]
+*.tar
+*.tar.*
+*.tgz
+*.tbz
+*.tbz2
+*.txz
+*.tzst
+*.gz
+*.bz2
+*.xz
+*.zst
+*.lz
+*.lz4
+*.lzma
+*.br
+*.Z
+*.cab
+*.jar
+*.war
+*.ear
+
+# Git cannot ignore files by size: scripts/size-check.sh rejects files over 1 MiB (see CONTRIBUTING.md)
+
+# Local configuration of the images (may hold credentials)
+/images/*/config/*.local.config.yaml

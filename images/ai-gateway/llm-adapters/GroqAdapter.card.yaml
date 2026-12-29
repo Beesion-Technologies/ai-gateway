@@ -1,0 +1,32 @@
+id: Groq
+domain: general
+name: Groq
+description: |
+  Groq serves open-weight models (GPT-OSS, Qwen) on its own LPU chips,
+  accessed here through its OpenAI-compatible Chat Completions API. Known
+  for extremely high inference speed relative to GPU-hosted alternatives.
+provider:
+  organization: Groq
+  url: https://groq.com
+pricing:
+  type: free
+  plan: null
+capabilities:
+  - Multi-turn dialogue
+  - Tool use / function calling
+  - Very high inference throughput (LPU-accelerated)
+models:
+  - id: openai/gpt-oss-120b
+    name: GPT-OSS 120B
+    default: true
+    description: Flagship open-weight model — this adapter's default when llm.model is omitted.
+  - id: openai/gpt-oss-20b
+    name: GPT-OSS 20B
+    description: Smaller, faster variant for lightweight tasks.
+  - id: qwen/qwen3.6-27b
+    name: Qwen 3.6 27B
+    description: Vision-capable preview model — evaluation only, not production, per Groq's own docs.
+links:
+  documentation: https://console.groq.com/docs
+  dashboard: https://console.groq.com/keys
+  demo: null

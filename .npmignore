@@ -1,0 +1,35 @@
+# What npm publishes. Everything is left out except what is listed here.
+# Do not add "files" to package.json: npm would then ignore this file.
+# `npm run pack:check` checks the final contents of the package.
+/*
+!/dist/
+!/package.json
+!/README.md
+!/CHANGELOG.md
+
+# Legal documents
+!/LICENSE
+!/NOTICE
+!/THIRD_PARTY_NOTICES.txt
+
+# Never publish these, even inside dist/
+*.test.js
+*.test.d.ts
+testSupport/
+__test__/
+__tests__/
+__mocks__/
+__fixtures__/
+*.map
+*.log
+*.tgz
+.env
+.env.*
+.npmrc
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.jks
+*.jwt
