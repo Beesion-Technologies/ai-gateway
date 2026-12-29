@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Copyright The Beesion AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+exec "$(git rev-parse --show-toplevel)/scripts/size-check.sh"
