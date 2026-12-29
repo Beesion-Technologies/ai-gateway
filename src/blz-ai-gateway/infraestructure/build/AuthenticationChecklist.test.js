@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const http = require('http');
 const GatewayFactory = require('./GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 const AiGatewayHttpAdapter = require('../input/aiGateway/AiGatewayHttpAdapter');
 const OpaAuthorizationAdapter = require('../input/authorization/OpaAuthorizationAdapter');
 const { ExternalAuthorization } = require('../../application/core/security/ModelAccess');

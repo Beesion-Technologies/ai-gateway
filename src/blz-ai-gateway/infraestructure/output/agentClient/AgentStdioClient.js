@@ -7,7 +7,7 @@ const os       = require('os');
 const path     = require('path');
 const { spawn }  = require('child_process');
 const readline   = require('readline');
-const Helpers    = require('@blazedpath/commons').Helpers;
+const Helpers    = require('@beesionllc/commons').Helpers;
 
 /**
  * AgentStdioClient — A2A protocol client over stdio.

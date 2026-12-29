@@ -59,7 +59,7 @@ class MongoDbConversationMemoryRepository {
         this._connection = connection;
         this._collection = collection;
         this._retentionDays = retentionDays;
-        this._mongo = mongo ?? require('@blazedpath/commons').BlzMongodb;
+        this._mongo = mongo ?? require('@beesionllc/commons').BlzMongodb;
         this._indexed = null;
     }
 

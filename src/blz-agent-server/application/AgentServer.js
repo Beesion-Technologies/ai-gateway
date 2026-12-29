@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzTemplate = require('@blazedpath/commons').BlzTemplate;
+const BlzTemplate = require('@beesionllc/commons').BlzTemplate;
 const IAgentServer = require('../../blz-ai-gateway/application/ports/IAgentServer');
 const CallerCredentials = require('../../blz-ai-gateway/application/helper/CallerCredentials.js');
 const log = require('../../blz-ai-gateway/application/helper/Log.js').get('AgentServer');

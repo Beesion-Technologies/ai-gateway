@@ -36,7 +36,7 @@ module.exports = {
     get AgentServerBuilder() { return require('./blz-agent-server/infraestructure/build/AgentServerBuilder.js') },
     /**
      * Runtime of the no-code "blz-ai-client" extension (one async function per
-     * AiClient .ExtFunction.json); formerly reached through @blazedpath/commons' run-helper.
+     * AiClient .ExtFunction.json); formerly reached through @beesionllc/commons' run-helper.
      * @type {typeof import('./blz-ai-client-runtime/index')}
      */
     get BlzAiClient() { return require('./blz-ai-client-runtime/index.js') },

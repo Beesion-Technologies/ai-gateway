@@ -11,7 +11,7 @@ const { startMcpTransports }      = require('../../../blz-ai-gateway/infraestruc
 const AuthenticationResolver      = require('../../../blz-ai-gateway/infraestructure/build/AuthenticationResolver.js');
 const LoggingResolver = require('../../../blz-ai-gateway/infraestructure/build/LoggingResolver.js');
 const TelemetryResolver           = require('../../../blz-ai-gateway/infraestructure/build/TelemetryResolver.js');
-const Helpers                     = require('@blazedpath/commons').Helpers;
+const Helpers                     = require('@beesionllc/commons').Helpers;
 
 /**
  * McpRestServerFactory — resolves persistence repositories from config.

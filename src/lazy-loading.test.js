@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 const { execFileSync } = require('child_process');
 
-// Ported from @blazedpath/commons' src/lazy-loading.test.js (the BlzAi cases).
+// Ported from @beesionllc/commons' src/lazy-loading.test.js (the BlzAi cases).
 // Runs in a fresh node process: jest's own module registry doesn't reflect what a real
 // `require()` of this package would leave in require.cache.
 const loadedPackages = function (script) {
@@ -33,7 +33,7 @@ const OPT_IN_PACKAGES = [
 ];
 
 describe('lazy loading', () => {
-    test('requiring the package loads no third-party package (not even @blazedpath/commons)', () => {
+    test('requiring the package loads no third-party package (not even @beesionllc/commons)', () => {
         expect(loadedPackages(`require('./index.js');`)).toEqual([]);
     });
 

@@ -3,7 +3,7 @@
 // persistence.usecases.usage — same shape as every other usecase
 // ({ adapter, collection|prefix, … }), connections in persistence.connections.
 const GatewayFactory = require('./GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 const MemoryUsageRepository = require('../output/repository/usage/MemoryUsageRepository');
 const ClickHouseUsageRepository = require('../output/repository/usage/ClickHouseUsageRepository');
 

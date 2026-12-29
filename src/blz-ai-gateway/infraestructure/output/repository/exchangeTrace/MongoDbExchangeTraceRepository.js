@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzMongodb                 = require('@blazedpath/commons').BlzMongodb;
-const BlzUuid                    = require('@blazedpath/commons').BlzUuid;
-const BlzDatetimes                = require('@blazedpath/commons').BlzDatetimes;
+const BlzMongodb                 = require('@beesionllc/commons').BlzMongodb;
+const BlzUuid                    = require('@beesionllc/commons').BlzUuid;
+const BlzDatetimes                = require('@beesionllc/commons').BlzDatetimes;
 const IExchangeTraceRepository   = require('../../../../application/ports/persistence/IExchangeTraceRepository.js');
 
 /**

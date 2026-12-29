@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzRedis          = require('@blazedpath/commons').BlzRedis;
+const BlzRedis          = require('@beesionllc/commons').BlzRedis;
 const IStateRepository  = require('../../../application/port/IStateRepository');
 
 module.exports = class StateRedisRepository extends IStateRepository {

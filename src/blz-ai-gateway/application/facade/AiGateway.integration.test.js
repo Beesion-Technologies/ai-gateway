@@ -28,7 +28,7 @@
 const AiGatewayBuilder = require('../../infraestructure/build/AiGatewayBuilder.js');
 const GatewayFactory = require('../../infraestructure/build/GatewayFactory.js');
 const McpConnectionsConfigParser = require('../../infraestructure/build/McpConnectionsConfigParser.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 class FakeAuthorizationRepository {
     constructor() {

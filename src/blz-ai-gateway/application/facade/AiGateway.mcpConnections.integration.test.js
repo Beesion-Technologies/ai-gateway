@@ -18,7 +18,7 @@ const AuthorizationRepository = require('../../infraestructure/output/repository
 const AiGatewayHttpAdapter = require('../../infraestructure/input/aiGateway/AiGatewayHttpAdapter.js');
 const { startEmbeddedMcpServer } = require('../../../blz-mcp-embedded/index.js');
 const { loadEmbeddedMcpConfig } = require('../../../blz-mcp-embedded/EmbeddedMcpConfig.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 const KEY = 'inbound-key';
 const operation = (operationId) => ({ get: { operationId, summary: operationId, responses: { 200: { description: 'ok' } } } });

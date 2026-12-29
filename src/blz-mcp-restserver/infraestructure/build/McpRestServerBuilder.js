@@ -5,7 +5,7 @@
 const McpRestServer = require('../../application/McpRestServer.js');
 const McpRestServerFactory = require('./McpRestServerFactory.js');
 const AuthoResolver = require('../../application/helper/AuthResolver.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 module.exports = class McpRestServerBuilder {
 
   /**

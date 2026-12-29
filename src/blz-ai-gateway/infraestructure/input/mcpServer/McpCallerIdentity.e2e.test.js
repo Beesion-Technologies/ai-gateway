@@ -14,7 +14,7 @@ const GatewayFactory = require('../../build/GatewayFactory.js');
 const McpConnectionsConfigParser = require('../../build/McpConnectionsConfigParser.js');
 const McpHttpSseClient = require('../../output/mcpClient/McpHttpSseClient.js');
 const McpWebSocketClient = require('../../output/mcpClient/McpWebSocketClient.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 const KEYS = { juan: 'bz_us_juan', sinrol: 'bz_us_sinrol' };
 

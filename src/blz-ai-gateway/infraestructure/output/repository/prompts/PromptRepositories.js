@@ -34,7 +34,7 @@ class MongoDbPromptRepository extends IPromptRepository {
         if (!collection) throw new Error('[MongoDbPromptRepository] collection is required');
         this._connection = connection;
         this._collection = collection;
-        this._mongo = mongo ?? require('@blazedpath/commons').BlzMongodb;
+        this._mongo = mongo ?? require('@beesionllc/commons').BlzMongodb;
     }
     _clean(d) { if (!d) return null; const { _id, ...rest } = d; return rest; }
     async list() { return (await this._mongo.mongodbFind(this._connection, this._collection, {}, { sort: { name: 1 } })).map(d => this._clean(d)); }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzMongodb = require('@blazedpath/commons').BlzMongodb;
+const BlzMongodb = require('@beesionllc/commons').BlzMongodb;
 const IUsageRepository = require('../../../../application/ports/persistence/IUsageRepository.js');
 const UsageQuery = require('../../../../application/core/usage/UsageQuery.js');
 const UsageSummary = require('../../../../application/core/usage/UsageSummary.js');

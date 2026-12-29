@@ -4,9 +4,9 @@
 // given (like the other Redis repositories). It used to expect a raw client set
 // via `.Connection`, which the gateway never assigned, so every call failed with
 // "Cannot read properties of null (reading 'sMembers')".
-jest.mock('@blazedpath/commons', () => {
+jest.mock('@beesionllc/commons', () => {
     // Only BlzRedis is replaced; every other export is the real one.
-    const actual = jest.requireActual('@blazedpath/commons');
+    const actual = jest.requireActual('@beesionllc/commons');
     const BlzRedis = (() => {
         const strings = new Map();
         const hashes = new Map();
@@ -37,10 +37,10 @@ jest.mock('@blazedpath/commons', () => {
     return new Proxy(actual, { get: (target, key) => (key === 'BlzRedis' ? BlzRedis : target[key]) });
 });
 
-const BlzRedis = require('@blazedpath/commons').BlzRedis;
+const BlzRedis = require('@beesionllc/commons').BlzRedis;
 const RedisApprovalRepository = require('./RedisApprovalRepository');
 const GatewayFactory = require('../../../build/GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 const connection = { host: 'redis', port: 6379 };
 const approval = (id, extra = {}) => ({ id, taskId: `task-${id}`, approvedBy: 'supervisor', agentName: 'a', ...extra });

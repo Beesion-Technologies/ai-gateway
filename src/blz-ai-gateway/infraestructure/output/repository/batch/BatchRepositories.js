@@ -117,7 +117,7 @@ class MongoDbBatchRepository {
         if (!collection) throw new Error('[MongoDbBatchRepository] collection is required');
         this._connection = connection;
         this._c = { files: `${collection}Files`, lines: `${collection}FileLines`, batches: `${collection}Batches`, items: `${collection}Items` };
-        this._mongo = mongo ?? require('@blazedpath/commons').BlzMongodb;
+        this._mongo = mongo ?? require('@beesionllc/commons').BlzMongodb;
     }
 
     async init() {

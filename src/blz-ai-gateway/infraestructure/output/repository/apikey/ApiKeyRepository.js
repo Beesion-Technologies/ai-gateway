@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzBase = require('@blazedpath/commons').BlzBase;
+const BlzBase = require('@beesionllc/commons').BlzBase;
 const KeySelector = require('../../../../application/core/routing/KeySelector.js');
 const { filterKeys, unsatisfiable } = require('../../../../application/core/residency/Residency.js');
 

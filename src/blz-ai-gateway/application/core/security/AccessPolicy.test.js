@@ -6,7 +6,7 @@ const AgentGateway = require('../AgentGateway');
 const McpGatewayBuilder = require('../../../infraestructure/build/McpGatewayBuilder');
 const AgentGatewayBuilder = require('../../../infraestructure/build/AgentGatewayBuilder');
 const GatewayFactory = require('../../../infraestructure/build/GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 const McpConnectionsConfigParser = require('../../../infraestructure/build/McpConnectionsConfigParser');
 const factory = () => new GatewayFactory({ config: memoryConfig(), helpers: Helpers, mcpConnectionsConfigParser: new McpConnectionsConfigParser() });
 

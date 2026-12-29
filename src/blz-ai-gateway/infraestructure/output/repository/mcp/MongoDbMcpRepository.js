@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzDatetimes              = require('@blazedpath/commons').BlzDatetimes;
+const BlzDatetimes              = require('@beesionllc/commons').BlzDatetimes;
 const MongoDbDocumentRepository = require('../document/MongoDbDocumentRepository.js');
 
 /**

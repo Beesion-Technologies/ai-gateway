@@ -6,7 +6,7 @@ const ForbiddenError = require('../helper/ForbiddenError.js');
 const crypto = require('crypto');
 const log = require('../helper/Log.js').get('McpGateway');
 const jsonSchema = require('jsonschema');
-const BlzDatetimes = require('@blazedpath/commons').BlzDatetimes;
+const BlzDatetimes = require('@beesionllc/commons').BlzDatetimes;
 const CallerCredentials = require('../helper/CallerCredentials.js');
 const UpstreamError = require('../helper/UpstreamError.js');
 

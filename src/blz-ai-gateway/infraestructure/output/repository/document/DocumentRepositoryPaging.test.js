@@ -4,7 +4,7 @@ const mockDocs = Array.from({ length: 5 }, (_, i) => ({
     name: `t${i}`, annotations: { connection: 'c', enabled: true }, skills: [{ id: `s${i}`, name: `s${i}` }],
 }));
 const mockFind = jest.fn(async () => mockDocs);
-jest.mock('@blazedpath/commons', () => ({
+jest.mock('@beesionllc/commons', () => ({
     BlzMongodb: { mongodbFind: (...args) => mockFind(...args), mongodbCountDocuments: async () => 5 },
 }));
 

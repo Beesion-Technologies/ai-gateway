@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzRedis            = require('@blazedpath/commons').BlzRedis;
+const BlzRedis            = require('@beesionllc/commons').BlzRedis;
 const IApprovalRepository = require('../../../../application/ports/persistence/IApprovalRepository.js');
 
 /**

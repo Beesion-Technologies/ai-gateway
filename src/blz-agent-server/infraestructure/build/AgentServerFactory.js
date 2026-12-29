@@ -15,7 +15,7 @@ const AgentServerWebSocketAdapter  = require('../../../blz-ai-gateway/infraestru
 const AuthenticationResolver       = require('../../../blz-ai-gateway/infraestructure/build/AuthenticationResolver.js');
 const LoggingResolver = require('../../../blz-ai-gateway/infraestructure/build/LoggingResolver.js');
 const TelemetryResolver            = require('../../../blz-ai-gateway/infraestructure/build/TelemetryResolver.js');
-const Helpers                      = require('@blazedpath/commons').Helpers;
+const Helpers                      = require('@beesionllc/commons').Helpers;
 const GatewayRegistryPublisher     = require('../output/registry/GatewayRegistryPublisher.js');
 
 /**

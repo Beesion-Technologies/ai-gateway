@@ -189,7 +189,7 @@ async function startEmbeddedMcpServer({ systemName, swagger, baseUrl, config, po
   const AuthenticationResolver = require('../blz-ai-gateway/infraestructure/build/AuthenticationResolver.js');
   const TelemetryResolver = require('../blz-ai-gateway/infraestructure/build/TelemetryResolver.js');
   const { startMcpTransports } = require('../blz-ai-gateway/infraestructure/build/McpServerTransportsStarter.js');
-  const Helpers = require('@blazedpath/commons').Helpers;
+  const Helpers = require('@beesionllc/commons').Helpers;
   const InMemoryEntityRepository = require('./InMemoryEntityRepository.js');
   const { loadResources, loadPrompts } = require('./McpFolderContent.js');
 

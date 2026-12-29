@@ -12,7 +12,7 @@ const ApiKeyHasher = require('../helper/ApiKeyHasher');
 const LayeredCipher = require('../helper/LayeredCipher');
 const MemoryTenantRepository = require('../../infraestructure/output/repository/tenant/MemoryTenantRepository');
 const MemoryAccountRepository = require('../../infraestructure/output/repository/account/MemoryAccountRepository');
-const BlzCryptography = require('@blazedpath/commons').BlzCryptography;
+const BlzCryptography = require('@beesionllc/commons').BlzCryptography;
 
 const SECRET = 's3cret';
 const legacy = (v) => BlzCryptography.encrypt(v, SECRET, 'AES'); // CryptoJS, written before v2

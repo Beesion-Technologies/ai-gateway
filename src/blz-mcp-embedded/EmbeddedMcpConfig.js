@@ -47,7 +47,7 @@
 
 const fs   = require('fs');
 const yaml = require('js-yaml');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 const { resolveTransports, TRANSPORT_KEYS } = require('../blz-ai-gateway/infraestructure/build/McpServerTransportsStarter.js');
 
 /** Protocol labels accepted in list form → canonical transport key. Case-insensitive. */

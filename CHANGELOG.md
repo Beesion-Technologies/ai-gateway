@@ -10,7 +10,9 @@ First public release, based on `@beesion/ai` 1.6.0.
 ### Breaking changes
 
 - The package is now `@beesionllc/ai`, published on npmjs.org.
-- Node.js 22 or later is required.
+- It needs `@beesionllc/commons` 6 instead of `@blazedpath/commons`. Read the breaking changes in its changelog: for
+  example, Redis connections with TLS now verify the certificate of the server.
+- Node.js 22.22.2 or later is required (24.15 or later if you use Node.js 24).
 
 ### Changed
 
@@ -21,11 +23,11 @@ First public release, based on `@beesion/ai` 1.6.0.
 
 The API, the configuration and the commands are the same.
 
-1. Replace the dependency:
+1. Replace the dependencies:
 
    ```sh
-   npm uninstall @beesion/ai
-   npm install @beesionllc/ai
+   npm uninstall @beesion/ai @blazedpath/commons
+   npm install @beesionllc/ai @beesionllc/commons
    ```
 
-2. Replace `require('@beesion/ai')` with `require('@beesionllc/ai')` in your code.
+2. In your code, replace `@beesion/ai` with `@beesionllc/ai` and `@blazedpath/commons` with `@beesionllc/commons`.

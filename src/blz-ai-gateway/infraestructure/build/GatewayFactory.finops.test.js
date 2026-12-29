@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // FinOps wiring — same config shape as every other usecase.
 const GatewayFactory = require('./GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 const MemoryCounterStore = require('../output/repository/counter/MemoryCounterStore');
 const RedisCounterStore = require('../output/repository/counter/RedisCounterStore');
 

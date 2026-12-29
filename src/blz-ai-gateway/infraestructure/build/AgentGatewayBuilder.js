@@ -8,7 +8,7 @@ const AgentHttpClient   = require('../output/agentClient/AgentHttpClient.js');
 const AgentHttpsseClient = require('../output/agentClient/AgentHttpSseClient.js');
 const AgentWebSocketClient = require('../output/agentClient/AgentWebSocketClient.js');
 const AgentStdioClient  = require('../output/agentClient/AgentStdioClient.js');
-const Helpers           = require('@blazedpath/commons').Helpers;
+const Helpers           = require('@beesionllc/commons').Helpers;
 const GatewayFactory    = require('./GatewayFactory.js');
 const AccessPolicyBuilder = require('./AccessPolicyBuilder.js');
 

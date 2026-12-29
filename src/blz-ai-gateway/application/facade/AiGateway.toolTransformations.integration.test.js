@@ -12,7 +12,7 @@ const GatewayFactory = require('../../infraestructure/build/GatewayFactory.js');
 const McpConnectionsConfigParser = require('../../infraestructure/build/McpConnectionsConfigParser.js');
 const AiGatewayHttpAdapter = require('../../infraestructure/input/aiGateway/AiGatewayHttpAdapter.js');
 const AiGatewayDispatcher = require('../../infraestructure/input/aiGateway/AiGatewayDispatcher.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 class FakeAuthorizationRepository {
     constructor() { this.permissions = new Map(); this.roles = new Map(); }

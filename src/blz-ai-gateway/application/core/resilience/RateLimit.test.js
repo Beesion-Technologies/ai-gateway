@@ -8,7 +8,7 @@ const CallerDirectory = require('../../helper/CallerDirectory');
 const TokenEstimate = require('../../helper/TokenEstimate');
 const MemoryTokenBucketStore = require('../../../infraestructure/output/repository/ratelimit/MemoryTokenBucketStore');
 const GatewayFactory = require('../../../infraestructure/build/GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 beforeEach(() => { jest.spyOn(console, 'warn').mockImplementation(() => {}); jest.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => jest.restoreAllMocks());

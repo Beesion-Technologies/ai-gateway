@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 const AesCipher = require('./AesCipher');
 const ApiKeyHasher = require('./ApiKeyHasher');
-const BlzCryptography = require('@blazedpath/commons').BlzCryptography;
+const BlzCryptography = require('@beesionllc/commons').BlzCryptography;
 const { derive, PURPOSES } = require('./KeyDerivation');
 
 describe('AesCipher (AES-256-GCM, v2)', () => {

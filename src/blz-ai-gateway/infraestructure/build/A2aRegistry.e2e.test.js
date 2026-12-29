@@ -11,7 +11,7 @@ const ConnectionService = require('../../application/core/ConnectionService.js')
 const MemoryDocumentRepository = require('../output/repository/document/MemoryDocumentRepository.js');
 const AgentHttpClient = require('../output/agentClient/AgentHttpClient.js');
 const AgentHttpSseClient = require('../output/agentClient/AgentHttpSseClient.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 function configRepo(configs) {
     const store = new Map(configs.map(c => [c.name, c]));

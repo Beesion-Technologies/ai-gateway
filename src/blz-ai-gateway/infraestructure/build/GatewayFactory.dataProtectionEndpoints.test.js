@@ -6,7 +6,7 @@
 jest.mock('axios', () => ({ post: jest.fn(async () => ({ data: [] })) }));
 const axios = require('axios');
 const GatewayFactory = require('./GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 const factory = (security = {}) => new GatewayFactory({
     config: { security: { apiKeyEncryptionSecret: 'x'.repeat(32), ...security } },

@@ -16,14 +16,14 @@ application or as a server.
 
 ## Installation
 
-> **Not published yet.** `@beesionllc/ai` is not on npmjs.org, and it still needs `@blazedpath/commons`, which is not in
+> **Not published yet.** `@beesionllc/ai` is not on npmjs.org, and it still needs `@beesionllc/commons`, which is not in
 > the public registry either.
 
 ```sh
-npm install @beesionllc/ai @blazedpath/commons
+npm install @beesionllc/ai @beesionllc/commons
 ```
 
-Requires Node.js 22 or later. The package uses CommonJS and includes TypeScript declarations.
+Requires Node.js 22.22.2 or later (24.15 or later if you use Node.js 24). The package uses CommonJS and includes TypeScript declarations.
 
 > **Coming from `@beesion/ai`?** The API is the same. See the
 > [migration guide](CHANGELOG.md#migrating-from-beesionai).

@@ -1,7 +1,7 @@
 // Copyright The Beesion AI Gateway Authors
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
-const BlzMongodb = require('@blazedpath/commons').BlzMongodb;
+const BlzMongodb = require('@beesionllc/commons').BlzMongodb;
 
 module.exports = class McpEntityRepository {
 

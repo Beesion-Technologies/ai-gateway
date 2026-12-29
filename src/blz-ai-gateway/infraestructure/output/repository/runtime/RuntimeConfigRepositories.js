@@ -59,7 +59,7 @@ class MongoDbRuntimeConfigRepository extends IRuntimeConfigRepository {
         if (!collection) throw new Error('[MongoDbRuntimeConfigRepository] collection is required');
         this._connection = connection;
         this._collection = collection;
-        this._mongo = mongo ?? require('@blazedpath/commons').BlzMongodb;
+        this._mongo = mongo ?? require('@beesionllc/commons').BlzMongodb;
     }
     _clean(doc) { if (!doc) return null; const { _id, ...rest } = doc; return rest; }
     async list() { return (await this._mongo.mongodbFind(this._connection, this._collection, {}, {})).map(d => this._clean(d)); }

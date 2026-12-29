@@ -1,7 +1,7 @@
 // Copyright The Beesion AI Gateway Authors
 // SPDX-License-Identifier: Apache-2.0
 const GatewayFactory = require('./GatewayFactory');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 describe('open transports', () => {
     test('warn by default, fail with security.requireAuthentication', () => {

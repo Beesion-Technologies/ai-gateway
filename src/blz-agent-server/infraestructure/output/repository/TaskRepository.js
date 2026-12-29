@@ -1,8 +1,8 @@
 // Copyright The Beesion AI Gateway Authors
 // SPDX-License-Identifier: Apache-2.0
-const BlzRedis = require('@blazedpath/commons').BlzRedis;
-const BlzDatetimes = require('@blazedpath/commons').BlzDatetimes;
-const BlzUuid = require('@blazedpath/commons').BlzUuid;
+const BlzRedis = require('@beesionllc/commons').BlzRedis;
+const BlzDatetimes = require('@beesionllc/commons').BlzDatetimes;
+const BlzUuid = require('@beesionllc/commons').BlzUuid;
 
 class TaskRepository {
 

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-jest.mock('@blazedpath/commons', () => {
+jest.mock('@beesionllc/commons', () => {
     // Only BlzMongodb is replaced; every other export is the real one.
-    const actual = jest.requireActual('@blazedpath/commons');
+    const actual = jest.requireActual('@beesionllc/commons');
     const BlzMongodb = { mongodbFind: jest.fn(async () => []) };
     return new Proxy(actual, { get: (target, key) => (key === 'BlzMongodb' ? BlzMongodb : target[key]) });
 });
-const BlzMongodb = require('@blazedpath/commons').BlzMongodb;
+const BlzMongodb = require('@beesionllc/commons').BlzMongodb;
 const AuthorizationRepository = require('./AuthorizationRepository.js');
 const MongoDbDocumentRepository = require('../document/MongoDbDocumentRepository.js');
 

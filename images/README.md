@@ -10,7 +10,7 @@
 
 The images are not published yet: build them from this repository.
 
-> The Node.js images install `@blazedpath/commons`, which is not in the public npm registry yet. Until it is, they can
+> The Node.js images install `@beesionllc/commons`, which is not in the public npm registry yet. Until it is, they can
 > only be built where npm is configured with a registry that has it.
 
 ## Commands

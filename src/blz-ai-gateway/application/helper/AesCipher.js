@@ -3,7 +3,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const BlzCryptography = require('@blazedpath/commons').BlzCryptography;
+const BlzCryptography = require('@beesionllc/commons').BlzCryptography;
 const { derive, PURPOSES } = require('./KeyDerivation.js');
 
 const V2 = 'v2:';

@@ -37,7 +37,7 @@ module.exports = {
 
         if (conns.mongodb && usesAdapter(cfg, 'mongodb')) {
             checks.push(check('mongodb', true, async () => {
-                const m = mongo ?? require('@blazedpath/commons').BlzMongodb;
+                const m = mongo ?? require('@beesionllc/commons').BlzMongodb;
                 const r = await m.mongodbConnectionHealthCheck(conns.mongodb);
                 if (r?.status !== 'ok') throw new Error(r?.message ?? 'unreachable');
             }));

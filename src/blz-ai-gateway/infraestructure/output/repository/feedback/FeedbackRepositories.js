@@ -63,7 +63,7 @@ class MongoDbFeedbackRepository {
         if (!collection) throw new Error('[MongoDbFeedbackRepository] collection is required');
         this._connection = connection;
         this._collection = collection;
-        this._mongo = mongo ?? require('@blazedpath/commons').BlzMongodb;
+        this._mongo = mongo ?? require('@beesionllc/commons').BlzMongodb;
     }
 
     _match(f) {

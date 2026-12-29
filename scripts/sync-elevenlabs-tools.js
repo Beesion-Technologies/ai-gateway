@@ -23,7 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 const { planSync, createClient, loadAgents, applyPlan } = require('../src/blz-ai-gateway/infraestructure/output/llm/realtime/elevenlabs/toolSync.js');
 
 // Tools the call itself controls: never registered from a flow.

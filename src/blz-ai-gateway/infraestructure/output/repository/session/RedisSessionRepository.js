@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const BlzRedis           = require('@blazedpath/commons').BlzRedis;
-const BlzDatetimes       = require('@blazedpath/commons').BlzDatetimes;
+const BlzRedis           = require('@beesionllc/commons').BlzRedis;
+const BlzDatetimes       = require('@beesionllc/commons').BlzDatetimes;
 const ISessionRepository = require('../../../../application/ports/persistence/ISessionRepository.js');
 
 const DEFAULT_TTL        = 3600;

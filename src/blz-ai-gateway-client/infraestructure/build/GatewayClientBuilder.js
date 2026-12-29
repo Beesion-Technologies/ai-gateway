@@ -8,7 +8,7 @@ const GatewayClientFactory = require('./GatewayClientFactory.js');
 const McpGatewayBuilder    = require('../../../blz-ai-gateway/infraestructure/build/McpGatewayBuilder.js');
 const TelemetryResolver    = require('../../../blz-ai-gateway/infraestructure/build/TelemetryResolver.js');
 const UpstreamError        = require('../../../blz-ai-gateway/application/helper/UpstreamError.js');
-const Helpers              = require('@blazedpath/commons').Helpers;
+const Helpers              = require('@beesionllc/commons').Helpers;
 
 /**
  * GatewayClientBuilder — reads gateway-client.config.yaml and builds a GatewayClient.

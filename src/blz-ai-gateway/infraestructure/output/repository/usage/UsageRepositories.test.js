@@ -116,8 +116,8 @@ describe('MongoDbUsageRepository.summarize', () => {
     test('builds a $match/$group/$project pipeline (day bucket from the ISO timestamp)', async () => {
         jest.resetModules();
         const aggregate = jest.fn(async () => [{ day: '2026-11-19', requests: 2, errors: 0, aborted: 0, inputTokens: 1, outputTokens: 1, cacheWriteTokens: 0, cacheReadTokens: 0, costNanoUsd: 5000, unpricedRequests: 0 }]);
-        jest.doMock('@blazedpath/commons', () => {
-            const actual = jest.requireActual('@blazedpath/commons');
+        jest.doMock('@beesionllc/commons', () => {
+            const actual = jest.requireActual('@beesionllc/commons');
             const BlzMongodb = { mongodbAggregate: aggregate };
             return new Proxy(actual, { get: (target, key) => (key === 'BlzMongodb' ? BlzMongodb : target[key]) });
         });
@@ -128,7 +128,7 @@ describe('MongoDbUsageRepository.summarize', () => {
         expect(pipeline[0].$match).toEqual({ timestamp: { $gte: '2026-11-01T00:00:00.000Z' }, tenantId: { $eq: 't1' } });
         expect(pipeline[1].$group._id).toEqual({ day: { $substrBytes: ['$timestamp', 0, 10] } });
         expect(out.rows[0]).toMatchObject({ day: '2026-11-19', requests: 2, costMicroUsd: 5, costNanoUsd: 5000 });
-        jest.dontMock('@blazedpath/commons');
+        jest.dontMock('@beesionllc/commons');
     });
 });
 

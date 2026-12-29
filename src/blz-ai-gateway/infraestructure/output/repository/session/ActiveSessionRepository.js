@@ -3,7 +3,7 @@
 'use strict';
 const log = require('../../../../application/helper/Log.js').get('ActiveSessionRepository');
 
-const BlzRedis = require('@blazedpath/commons').BlzRedis;
+const BlzRedis = require('@beesionllc/commons').BlzRedis;
 
 /**
  * ActiveSessionRepository — tracks live GatewayClient sessions.

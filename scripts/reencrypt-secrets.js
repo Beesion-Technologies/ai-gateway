@@ -20,7 +20,7 @@
 const fs = require('fs');
 const yaml = require('js-yaml');
 const GatewayFactory = require('../src/blz-ai-gateway/infraestructure/build/GatewayFactory.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 async function main() {
     const file = process.argv[2];

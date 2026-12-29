@@ -8,7 +8,7 @@ const path = require('path');
 const { Client }              = require('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio.js');
 const { LoggingMessageNotificationSchema } = require('@modelcontextprotocol/sdk/types.js');
-const Helpers                 = require('@blazedpath/commons').Helpers;
+const Helpers                 = require('@beesionllc/commons').Helpers;
 
 // Server-sent notification methods this client can subscribe to via on().
 // Extend as more methods need wiring — each entry maps the MCP method name

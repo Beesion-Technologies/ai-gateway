@@ -45,7 +45,7 @@ class MongoDbAuditRepository extends IAuditRepository {
         if (!collection) throw new Error('[MongoDbAuditRepository] collection is required');
         this._connection = connection;
         this._collection = collection;
-        this._mongo = mongo ?? require('@blazedpath/commons').BlzMongodb;
+        this._mongo = mongo ?? require('@beesionllc/commons').BlzMongodb;
     }
     async append(events) {
         if (events.length) await this._mongo.mongodbInsertMany(this._connection, this._collection, events.map(e => ({ ...e })));

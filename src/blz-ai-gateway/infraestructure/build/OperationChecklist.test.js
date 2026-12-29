@@ -14,7 +14,7 @@ const HealthService = require('../../application/core/health/HealthService.js');
 const UsageService = require('../../application/core/usage/UsageService.js');
 const AuditService = require('../../application/core/audit/AuditService.js');
 const MemoryUsageRepository = require('../output/repository/usage/MemoryUsageRepository.js');
-const Helpers = require('@blazedpath/commons').Helpers;
+const Helpers = require('@beesionllc/commons').Helpers;
 
 let warnSpy, logSpy;
 beforeEach(() => {
