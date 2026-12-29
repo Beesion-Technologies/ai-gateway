@@ -7,6 +7,8 @@ persistence:
     document:      { adapter: mongodb, collection: GatewayConnections }
     approval:      { adapter: redis, prefix: "gw:approvals:" }
     conversation:  { adapter: mongodb, prefix: Gateway }
+    exchange:      { adapter: mongodb, prefix: Gateway }
+    exchangeTrace: { adapter: mongodb, prefix: Gateway }
     session:       { adapter: redis, prefix: "gw:sessions:mcp:" }
     trace:         { adapter: redis, prefix: "gw:traces:" }
     mcp:           { adapter: mongodb, collection: GatewayMcp }
