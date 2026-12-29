@@ -27,6 +27,7 @@ To be removed from the list, open a pull request deleting your row or email info
 
 | Organization | Website | Stage | Use case | Since |
 |---|---|---|---|---|
+| _Beesion Technologies_ | _https://beesion.com/ai-virtual-agency/_ | _Production_ | _Dunning & Collections AI Virtual Agency for large multi-national CSP client in South America_ | _2026-11_ |
 | _Your organization_ | _https://example.com_ | _Production_ | _Routing requests across multiple LLM providers with cost controls and fallback_ | _2027-01_ |
 
 ## Case studies
