@@ -1,0 +1,25 @@
+id: Whisper
+domain: speech-to-text
+name: Whisper (self-hosted speech-to-text)
+description: |
+  Self-hosted faster-whisper-server instance, speech-to-text only. Accepts
+  audio via an audio_url/file content block on the last user message and
+  returns the transcript as plain text. No token-based usage — reports
+  audioDurationSeconds instead.
+provider:
+  organization: faster-whisper-server (open source)
+  url: https://github.com/fedirz/faster-whisper-server
+pricing:
+  type: self-hosted
+  plan: null
+capabilities:
+  - Speech-to-text transcription
+models:
+  - id: Systran/faster-whisper-small
+    name: faster-whisper-small
+    default: true
+    description: Single fixed model served by this deployment.
+links:
+  documentation: https://github.com/fedirz/faster-whisper-server
+  dashboard: null
+  demo: null

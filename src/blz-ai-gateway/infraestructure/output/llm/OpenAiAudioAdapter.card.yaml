@@ -1,0 +1,65 @@
+id: OpenAiAudio
+domain: speech-to-text
+name: OpenAI Audio (Whisper cloud)
+description: |
+  Speech-to-text via OpenAI's real cloud transcription API, protocol-identical
+  to the self-hosted Whisper adapter (same audio_url/file input contract) but
+  pointed at api.openai.com and requiring a real OpenAI API key. Kept as a
+  separate adapter id so a spike of transcription failures doesn't trip the
+  circuit breaker shared with regular OpenAI chat calls.
+provider:
+  organization: OpenAI
+  url: https://openai.com
+pricing:
+  type: paid
+  plan: pay-as-you-go
+capabilities:
+  - Speech-to-text transcription
+  - Text-to-speech
+models:
+  - id: whisper-1
+    name: Whisper (OpenAI cloud)
+    default: true
+    type: audio          # served by POST /v1/audio/transcriptions (not by chat routes)
+    description: OpenAI's hosted transcription model.
+    price:
+      audioPerMinute: 0.006   # USD per minute of audio — check OpenAI's current pricing
+  # Token-billed transcription models: asked with response_format json (they reject verbose_json);
+  # priced per 1M tokens — text prompt (input), audio (audioInput), transcript (output).
+  - id: gpt-4o-transcribe
+    name: GPT-4o Transcribe
+    type: audio
+    description: Higher-accuracy transcription than whisper-1, billed by tokens.
+    price:
+      input: 2.5
+      audioInput: 6
+      output: 10
+  - id: gpt-4o-mini-transcribe
+    name: GPT-4o mini Transcribe
+    type: audio
+    description: Lower-cost token-billed transcription.
+    price:
+      input: 1.25
+      audioInput: 3
+      output: 5
+  # type: speech → served by POST /v1/audio/speech (text-to-speech). Prices: check OpenAI's current pricing.
+  - id: tts-1
+    name: TTS 1
+    type: speech
+    description: Text-to-speech, low latency.
+    price:
+      perMillionCharacters: 15     # USD per 1M input characters
+  - id: tts-1-hd
+    name: TTS 1 HD
+    type: speech
+    description: Text-to-speech, higher quality.
+    price:
+      perMillionCharacters: 30
+  - id: gpt-4o-mini-tts
+    name: GPT-4o mini TTS
+    type: speech
+    description: Text-to-speech that follows `instructions` (tone, accent). Token-priced — set a runtime price if needed.
+links:
+  documentation: https://platform.openai.com/docs/guides/speech-to-text
+  dashboard: https://platform.openai.com/api-keys
+  demo: null

@@ -1,0 +1,45 @@
+id: Claude
+domain: general
+name: Claude (Anthropic)
+description: |
+  Claude is Anthropic's family of large language models, accessed here through
+  the native Messages API. Strong at multi-turn dialogue, tool use / function
+  calling, long-document reasoning and vision, with built-in prompt caching
+  that this adapter uses to cache the system prompt, tool catalog and growing
+  conversation history across turns.
+provider:
+  organization: Anthropic
+  url: https://www.anthropic.com
+pricing:
+  type: paid
+  plan: pay-as-you-go
+capabilities:
+  - Multi-turn dialogue and complex reasoning
+  - Tool use / function calling
+  - Vision (image and PDF document understanding)
+  - Prompt caching (system prompt, tools and conversation history)
+  - Streaming responses
+models:
+  # price: USD per 1M tokens (Anthropic first-party API; cacheWrite = 5-minute TTL).
+  # Source: Anthropic pricing as of 2026-11-03. Override at runtime with
+  # PUT /llm/providers/Claude/prices/{model} (persistence.usecases.llmPrice).
+  - id: claude-sonnet-4-6
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Claude Sonnet 4.6
+    default: true
+    description: Balanced flagship model — this adapter's default when llm.model is omitted.
+    price: { input: 3.00, output: 15.00, cacheWrite: 3.75, cacheRead: 0.30 }
+  - id: claude-opus-4-6
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Claude Opus 4.6
+    description: Highest-capability model, for the most complex reasoning and agentic tasks.
+    price: { input: 5.00, output: 25.00, cacheWrite: 6.25, cacheRead: 0.50 }
+  - id: claude-haiku-4-5
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Claude Haiku 4.5
+    description: Fastest, most cost-efficient model for high-volume or latency-sensitive workloads.
+    price: { input: 1.00, output: 5.00, cacheWrite: 1.25, cacheRead: 0.10 }
+links:
+  documentation: https://docs.anthropic.com
+  dashboard: https://platform.claude.com/dashboard
+  demo: null

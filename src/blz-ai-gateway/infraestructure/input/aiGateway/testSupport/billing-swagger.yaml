@@ -1,0 +1,47 @@
+# Synthetic API for the end-to-end tests. The operations have no operationId on purpose: the
+# transform finds them through the x-backend-operation extension.
+openapi: 3.0.0
+info: { title: Billing, version: 1.0.0 }
+paths:
+  /customers:
+    get:
+      summary: Finds a customer by document
+      x-backend-operation: retrieveCustomer
+      parameters:
+        - { name: X-QueryString, in: header, required: true, schema: { type: string } }
+      responses: { '200': { description: OK } }
+  /invoices:
+    get:
+      summary: Lists the invoices of a customer
+      x-backend-operation: listInvoices
+      parameters:
+        - { name: X-QueryString, in: header, required: true, schema: { type: string } }
+      responses: { '200': { description: OK } }
+  /payment-plans:
+    post:
+      summary: Creates a payment plan
+      x-backend-operation: createPaymentPlan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  required: [accountId, optionId, firstDueDate]
+                  properties:
+                    accountId: { type: string }
+                    optionId: { type: string }
+                    firstDueDate: { type: string, format: date }
+      responses: { '201': { description: Created } }
+  /payment-plans/slips:
+    get:
+      summary: Returns the payment slip of an installment
+      x-backend-operation: getPaymentSlip
+      parameters:
+        - { name: planId, in: query, required: true, schema: { type: string } }
+        - { name: installmentNumber, in: query, required: true, schema: { type: integer } }
+      responses: { '200': { description: OK } }

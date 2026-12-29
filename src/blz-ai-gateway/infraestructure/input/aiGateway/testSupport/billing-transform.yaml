@@ -1,0 +1,53 @@
+operationId: x-backend-operation
+operations:
+  retrieveCustomer:
+    rename: get_customer
+    description: Finds a customer by document type and number.
+    inputSchema:
+      parameters:
+        X-QueryString:
+          expand:
+            documentType: { type: string, enum: [PASSPORT, NATIONAL_ID], required: true }
+            documentId: { type: string, required: true }
+    requestMapping:
+      headers:
+        X-QueryString: "'documentType=' & documentType & '&documentId=' & documentId"
+    responseMapping: $
+  listInvoices:
+    rename: get_invoices
+    description: Lists the invoices of a customer.
+    inputSchema:
+      parameters:
+        X-QueryString:
+          expand:
+            customerId: { type: string, required: true }
+            accountId: { type: string, required: false }
+    requestMapping:
+      headers:
+        X-QueryString: >
+          $join(
+            $filter([
+              'customerId=' & customerId,
+              $exists(accountId) ? 'accountId=' & accountId : ''
+            ], function($v) { $v != '' }),
+            '&'
+          )
+    responseMapping: |
+      { "invoices": data.invoices.{ "number": invoiceNumber, "amount": value } }
+  createPaymentPlan:
+    rename: create_payment_plan
+    description: Creates a payment plan.
+    requestMapping:
+      body: $
+      headers:
+        X-QueryString: "'accountId=' & data.accountId"
+    responseMapping: |
+      { "planId": data.planId, "status": data.statusId }
+  getPaymentSlip:
+    rename: get_payment_slip
+    description: Returns the payment slip of an installment.
+    requestMapping:
+      query:
+        planId: planId
+        installmentNumber: installmentNumber
+    responseMapping: $

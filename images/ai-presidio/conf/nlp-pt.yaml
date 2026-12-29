@@ -1,0 +1,13 @@
+nlp_engine_name: spacy
+models:
+  - lang_code: pt
+    model_name: pt_core_news_md
+ner_model_configuration:
+  # es/pt spaCy models label entities PER / LOC / ORG / MISC.
+  model_to_presidio_entity_mapping:
+    PER: PERSON
+    LOC: LOCATION
+    ORG: ORGANIZATION
+  low_confidence_score_multiplier: 0.4
+  low_score_entity_names: [ORGANIZATION]
+  labels_to_ignore: [MISC]

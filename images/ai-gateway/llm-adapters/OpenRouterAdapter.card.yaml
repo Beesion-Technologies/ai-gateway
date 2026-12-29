@@ -1,0 +1,31 @@
+id: OpenRouter
+domain: general
+name: OpenRouter
+description: |
+  Aggregator giving unified API access to many community-hosted open models
+  (Llama, Gemma, DeepSeek, and others), accessed here through its
+  OpenAI-compatible Chat Completions API. Offers a rotating selection of
+  fully free models — identified by a ":free" suffix on the model id — at
+  no cost, alongside paid access to the same and other models.
+provider:
+  organization: OpenRouter
+  url: https://openrouter.ai
+pricing:
+  type: free
+  plan: null
+capabilities:
+  - Multi-turn dialogue
+  - Tool use / function calling (varies by the underlying routed model)
+  - Access to many open-weight model families through one API
+models:
+  - id: meta-llama/llama-3.3-70b-instruct:free
+    name: Llama 3.3 70B Instruct (free)
+    default: true
+    description: This adapter's default when llm.model is omitted. The ":free" suffix is load-bearing — the same id without it routes to the paid variant.
+  - id: meta-llama/llama-3.2-3b-instruct:free
+    name: Llama 3.2 3B Instruct (free)
+    description: Smaller, faster free model.
+links:
+  documentation: https://openrouter.ai/docs
+  dashboard: https://openrouter.ai/settings/keys
+  demo: null

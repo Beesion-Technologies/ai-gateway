@@ -1,0 +1,157 @@
+openapi: 3.0.3
+info:
+  title: McpServer SSE API
+  description: |
+    Transporte HTTP + SSE expuesto por **McpServerHttpSseAdapter** para `McpRestServer`,
+    implementado con el transporte oficial `SSEServerTransport` del
+    `@modelcontextprotocol/sdk`.
+
+    ### Flujo de uso
+    1. El cliente abre `GET {base}/mcp` → recibe un canal SSE persistente y un `sessionId`
+       (el SDK lo entrega como parte del primer evento `endpoint`).
+    2. El cliente hace `POST {base}/mcp?sessionId=<id>` con mensajes **JSON-RPC 2.0** (protocolo MCP estándar).
+    3. Las respuestas llegan como eventos SSE por el canal abierto en el paso 1.
+
+    ### Autenticación (Auth A)
+    Configurable vía la opción `auth` del constructor (`bearer` / `basic` / `apikey`).
+    Si no se configura, el servidor queda abierto.
+
+    En el AI Gateway se define en `transports.mcpSse.authentication` y cada llamada se
+    ejecuta con la identidad autenticada: solo se listan y ejecutan las tools que permiten
+    sus roles y los scopes de su API key. Una sesión SSE solo acepta mensajes del usuario
+    que la abrió (403).
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Current host (same origin that serves this Swagger UI)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    basicAuth:
+      type: http
+      scheme: basic
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+
+    GatewayStatus:
+      type: object
+      description: Free-form status object returned by McpRestServer.getStatus()
+
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method, id]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+        params:
+          type: object
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        method: tools/call
+        params:
+          name: weather
+          arguments:
+            city: Madrid
+
+# ═══════════════════════════════════════════════════════════════════════════════
+paths:
+
+  /mcp:
+    get:
+      tags: [SSE Channel]
+      summary: Abrir el canal SSE (protocolo MCP)
+      description: |
+        Abre un canal **Server-Sent Events** persistente usando el `SSEServerTransport`
+        del SDK oficial de MCP. El servidor asigna un `sessionId` y lo entrega en el
+        evento `endpoint` inicial (`{base}/mcp?sessionId=<id>`).
+
+        Mientras el canal esté abierto, el servidor expone dinámicamente los métodos
+        MCP estándar: `tools/list`, `tools/call`, `resources/list`, `resources/read`,
+        `resources/subscribe`, `resources/unsubscribe`, `resources/templates/list`,
+        `prompts/list`, `prompts/get`, `completion/complete`.
+      security:
+        - bearerAuth: []
+        - basicAuth: []
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Canal SSE abierto
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      tags: [JSON-RPC]
+      summary: Enviar un mensaje JSON-RPC 2.0 sobre la sesión SSE
+      description: |
+        El SDK anexa `?sessionId=<uuid>` automáticamente. Si se omite, el servidor
+        usa la última sesión SSE abierta (solo por compatibilidad con clientes legacy).
+      security:
+        - bearerAuth: []
+        - basicAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - name: sessionId
+          in: query
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+      responses:
+        '202':
+          description: Mensaje aceptado — la respuesta llega por el canal SSE
+        '400':
+          description: No hay sesión SSE activa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: La sesión SSE la abrió otro usuario
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /status:
+    get:
+      tags: [Utilidades]
+      summary: Estado del servidor MCP
+      responses:
+        '200':
+          description: Estado actual
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GatewayStatus' }

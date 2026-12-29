@@ -1,0 +1,28 @@
+id: Moondream
+domain: vision
+name: Moondream2 (self-hosted vision)
+description: |
+  Self-hosted moondream2 vision-language model, served behind an
+  OpenAI-compatible /v1/chat/completions endpoint with image_url content
+  blocks — the same convention Claude/Gemini use for image attachments.
+  Used for image captioning and visual question answering, e.g. describing
+  screenshots, diagrams and UML/UI mockups.
+provider:
+  organization: moondream (open source)
+  url: https://moondream.ai
+pricing:
+  type: self-hosted
+  plan: null
+capabilities:
+  - Image captioning
+  - Visual question answering
+  - Diagram / UML / UI mockup description
+models:
+  - id: moondream2
+    name: moondream2
+    default: true
+    description: Single fixed model served by this deployment.
+links:
+  documentation: https://moondream.ai
+  dashboard: null
+  demo: null

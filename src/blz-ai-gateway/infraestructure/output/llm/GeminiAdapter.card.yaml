@@ -1,0 +1,64 @@
+id: Gemini
+domain: general
+name: Gemini (Google)
+description: |
+  Google's Gemini models, accessed here through the Google AI (Generative
+  Language) API. Strong at very long context windows and native multimodal
+  input (text, images, documents) in a single turn.
+provider:
+  organization: Google
+  url: https://ai.google.dev
+pricing:
+  type: free
+  plan: null
+capabilities:
+  - Multi-turn dialogue
+  - Tool use / function calling
+  - Multimodal input (image and document understanding)
+  - Very long context windows
+models:
+  # Prices in USD per 1M tokens (Google AI paid tier, prompts ≤ 200k tokens; thinking tokens are
+  # billed as output) — check Google's current pricing. gemini-1.5-* were retired by Google.
+  - id: gemini-2.5-flash
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Gemini 2.5 Flash
+    default: true
+    description: Fast, cost-efficient model with thinking — this adapter's default when llm.model is omitted.
+    price: { input: 0.30, output: 2.50, cacheRead: 0.075, audioInput: 1.00 }   # audioInput: audio tokens (e.g. transcription) — verify with FinOps (PENDING step 3)
+  - id: gemini-2.5-pro
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Gemini 2.5 Pro
+    description: Higher-capability model for complex reasoning over long context.
+    price: { input: 1.25, output: 10, cacheRead: 0.31 }
+  - id: gemini-2.5-flash-lite
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Gemini 2.5 Flash-Lite
+    description: Lowest-cost, lowest-latency model.
+    price: { input: 0.10, output: 0.40, cacheRead: 0.025, audioInput: 0.30 }   # audioInput: verify with FinOps (PENDING step 3)
+  - id: gemini-flash-latest
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: Gemini Flash (latest)
+    description: Google's alias for its newest Flash model (ai-gateway's default). No card price — the model behind it changes; set a runtime price (PUT /llm/providers/Gemini/prices/gemini-flash-latest).
+  - id: text-embedding-004
+    name: Text Embedding 004
+    type: embedding
+    description: Gemini embeddings (served by POST /v1/embeddings).
+  # type: audio → POST /v1/audio/transcriptions (speech-to-text with a multimodal model; billed by tokens).
+  # Declared as Gemini/<model> so the same model can also be a chat model; it reaches Gemini as <model>.
+  - id: Gemini/gemini-2.5-flash
+    name: Gemini 2.5 Flash (transcription)
+    type: audio
+    description: Speech-to-text — the audio goes to Gemini with a verbatim-transcription instruction.
+  # type: speech → POST /v1/audio/speech (served as wav or pcm). Token-priced.
+  - id: gemini-3.8-flash-tts
+    name: Gemini 3.8 Flash TTS
+    type: speech
+    description: Text-to-speech, answers audio/wav (voices Kore, Puck, Charon…; `instructions` steer the delivery).
+  - id: gemini-2.5-flash-preview-tts
+    name: Gemini 2.5 Flash TTS (legacy)
+    type: speech
+    description: Text-to-speech, raw 24 kHz PCM. Rejected for newly created API keys — prefer gemini-3.8-flash-tts.
+links:
+  documentation: https://ai.google.dev/docs
+  dashboard: https://aistudio.google.com/
+  demo: null

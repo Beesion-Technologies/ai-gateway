@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: AgentServer SSE API
+  description: |
+    HTTP + SSE transport exposed by **AgentServerHttpSseAdapter** for any `IAgentServer`.
+
+    ### Flujo de uso
+    1. El cliente abre `GET {prefix}/sse` → recibe un canal SSE persistente.
+    2. El servidor envía un evento `endpoint` con la URL del RPC, p. ej. `{prefix}/rpc?sessionId=<id>`.
+    3. El cliente hace `POST {prefix}/rpc?sessionId=<id>` con mensajes **JSON-RPC 2.0** (métodos `AgentServerDispatcher`, ver tabla abajo).
+    4. Las respuestas llegan como eventos `message` por el canal SSE.
+
+    ### Autenticación (Auth A)
+    Configurable vía la opción `auth` del constructor (`bearer` / `basic` / `apikey`).
+    Si no se configura, el servidor queda abierto.
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Current host (same origin that serves this Swagger UI)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+
+    GatewayStatus:
+      type: object
+      description: Free-form status object returned by AgentServer.getStatus()
+
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method, id]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          description: Método del AgentServerDispatcher (p.ej. tasks.send, agents.getCard)
+        params:
+          type: object
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        method: tasks.send
+        params:
+          payload:
+            text: Hello
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Present on success
+        error:
+          type: string
+      example:
+        id: 1
+        result:
+          id: task-123
+          status: submitted
+
+# ═══════════════════════════════════════════════════════════════════════════════
+paths:
+
+  /sse:
+    get:
+      tags: [SSE Channel]
+      summary: Open SSE channel
+      description: |
+        Abre un canal **Server-Sent Events** persistente.
+        El servidor responde inmediatamente con un evento `endpoint`:
+
+        ```
+        event: endpoint
+        data: /rpc?sessionId=<sessionId>
+        ```
+
+        El `sessionId` también se entrega en la cabecera de respuesta `X-Session-Id`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SSE stream abierto
+          headers:
+            X-Session-Id:
+              schema: { type: string }
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /rpc:
+    post:
+      tags: [JSON-RPC]
+      summary: Enviar mensaje JSON-RPC
+      description: |
+        Envía un mensaje **JSON-RPC 2.0** al agent server.
+        El `sessionId` obtenido del evento `endpoint` debe pasarse como query param.
+        La respuesta HTTP es siempre `202 Accepted` (vacía); la respuesta JSON-RPC
+        llega como evento `message` por el canal SSE asociado.
+
+        ### Métodos disponibles (AgentServerDispatcher)
+
+        | Método | Descripción |
+        |--------|-------------|
+        | `agents.saveAgent` | Crea/actualiza la definición de un agente |
+        | `agents.deleteAgent` | Elimina un agente |
+        | `agents.getAgent` | Obtiene la definición de un agente |
+        | `agents.getCard` | Obtiene el agent card (descubrimiento A2A) |
+        | `agents.welcome` | Ejecuta el flujo de bienvenida de una skill |
+        | `tasks.send` | Envía una tarea al agente |
+        | `tasks.get` | Obtiene el estado de una tarea |
+        | `tasks.cancel` | Cancela una tarea |
+        | `tasks.fail` | Fuerza el estado failed de una tarea |
+        | `tasks.delete` | Elimina una tarea |
+        | `tasks.reply` | Responde a una tarea en input-required |
+        | `tasks.getTrace` | Obtiene la traza de ejecución |
+        | `tasks.deleteTrace` | Elimina la traza de una tarea |
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: query
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+      responses:
+        '202':
+          description: Mensaje aceptado — la respuesta llega por SSE
+        '400':
+          description: JSON inválido o sesión SSE no encontrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /status:
+    get:
+      tags: [Utilidades]
+      summary: Estado del agent server
+      responses:
+        '200':
+          description: Estado actual
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GatewayStatus' }

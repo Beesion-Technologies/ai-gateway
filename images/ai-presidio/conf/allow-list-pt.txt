@@ -1,0 +1,19 @@
+# Portuguese: common words that the NER model takes for names or places. One per line, compared as whole
+# words and ignoring case. Common words only: a word in this list is NEVER protected.
+Olá
+CPF
+CNPJ
+NIF
+Ela
+Peça
+Preciso
+Quanto
+Quanta
+Quantos
+Quantas
+Quando
+Onde
+Como
+Qual
+Quais
+Quem

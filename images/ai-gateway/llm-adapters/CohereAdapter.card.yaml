@@ -1,0 +1,33 @@
+id: Cohere
+domain: general
+name: Cohere
+description: |
+  Cohere's Command family of models, accessed here through the native Chat
+  API v2. A free trial key is available directly from Cohere's dashboard,
+  rate-limited to a low number of calls per minute — suitable for
+  development and testing, not production volume.
+provider:
+  organization: Cohere
+  url: https://cohere.com
+pricing:
+  type: free
+  plan: null
+capabilities:
+  - Multi-turn dialogue and complex reasoning
+  - Tool use / function calling
+  - Retrieval-augmented generation (RAG)
+models:
+  - id: command-a-03-2025
+    name: Command A
+    default: true
+    description: Cohere's strongest general-purpose model — this adapter's default when llm.model is omitted.
+  - id: command-r-plus-08-2024
+    name: Command R+
+    description: Lighter alternative, still capable of complex tasks.
+  - id: command-r-08-2024
+    name: Command R
+    description: Fastest, most cost-efficient model in the family.
+links:
+  documentation: https://docs.cohere.com
+  dashboard: https://dashboard.cohere.com/api-keys
+  demo: null

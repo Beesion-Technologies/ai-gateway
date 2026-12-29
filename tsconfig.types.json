@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "module": "CommonJS",
+    "target": "ES2020",
+    "moduleResolution": "Node",
+    "skipLibCheck": true,
+    "noEmitOnError": false
+  },
+  "include": [
+    "src/index.js"
+  ],
+  "exclude": [
+    "src/blz-ai-gateway/infraestructure/output/telemetry/OtelTelemetryAdapter.js"
+  ]
+}

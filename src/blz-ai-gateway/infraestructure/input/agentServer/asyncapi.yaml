@@ -1,0 +1,127 @@
+asyncapi: 3.0.0
+
+info:
+  title: AgentServer WebSocket API
+  version: 1.0.0
+  description: |
+    Transporte **WebSocket** expuesto por **AgentServerWebSocketAdapter** para
+    cualquier `IAgentServer`. Un único canal, JSON-RPC-like (sin envelope `jsonrpc`),
+    resuelto por el mismo `AgentServerDispatcher` que usan los adaptadores HTTP y SSE.
+
+    ### Autenticación (Auth A)
+    Validada durante el handshake de upgrade HTTP, vía la opción `auth` del constructor
+    (`bearer` / `basic` / `apikey`). Conexión rechazada con `401` antes del upgrade.
+
+servers:
+  current:
+    host: '{host}:{port}'
+    protocol: ws
+    description: >-
+      This deployment's own host:port — same origin that serves this
+      AsyncAPI docs page over HTTP (AgentServerWebSocketAdapter runs one
+      http.createServer and attaches the WS upgrade to it).
+    variables:
+      host:
+        default: localhost
+        description: Host/IP of this AgentServer instance
+      port:
+        default: '3000'
+        description: >-
+          webSocket transport port (AgentServerWebSocketAdapter's own
+          constructor default is 3000 — e.g. 4013 for blz-agent-server's
+          docker-compose lab)
+
+defaultContentType: application/json
+
+channels:
+  agentServerRpc:
+    address: /
+    description: |
+      ### Métodos disponibles (AgentServerDispatcher)
+
+      | Método | Descripción |
+      |--------|-------------|
+      | `agents.saveAgent` | Crea/actualiza la definición de un agente |
+      | `agents.deleteAgent` | Elimina un agente |
+      | `agents.getAgent` | Obtiene la definición de un agente |
+      | `agents.getCard` | Obtiene el agent card (descubrimiento A2A) |
+      | `agents.welcome` | Ejecuta el flujo de bienvenida de una skill |
+      | `tasks.send` | Envía una tarea al agente |
+      | `tasks.get` | Obtiene el estado de una tarea |
+      | `tasks.cancel` | Cancela una tarea |
+      | `tasks.fail` | Fuerza el estado failed de una tarea |
+      | `tasks.delete` | Elimina una tarea |
+      | `tasks.reply` | Responde a una tarea en input-required |
+      | `tasks.getTrace` | Obtiene la traza de ejecución |
+      | `tasks.deleteTrace` | Elimina la traza de una tarea |
+    messages:
+      request:
+        $ref: '#/components/messages/JsonRpcRequest'
+      response:
+        $ref: '#/components/messages/JsonRpcResponse'
+
+operations:
+  sendRpcRequest:
+    action: send
+    channel:
+      $ref: '#/channels/agentServerRpc'
+    summary: Cliente envía una invocación JSON-RPC
+    messages:
+      - $ref: '#/channels/agentServerRpc/messages/request'
+  receiveRpcResponse:
+    action: receive
+    channel:
+      $ref: '#/channels/agentServerRpc'
+    summary: Servidor responde de forma asíncrona (correlacionada por id)
+    messages:
+      - $ref: '#/channels/agentServerRpc/messages/response'
+
+components:
+  messages:
+    JsonRpcRequest:
+      summary: Invocación de un método AgentServerDispatcher
+      payload:
+        $ref: '#/components/schemas/JsonRpcRequest'
+    JsonRpcResponse:
+      summary: Resultado o error de una invocación
+      payload:
+        $ref: '#/components/schemas/JsonRpcResponse'
+
+  schemas:
+    JsonRpcRequest:
+      type: object
+      required: [id, method]
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          description: Método del AgentServerDispatcher (ver tabla en la descripción del canal)
+        params:
+          type: object
+      example:
+        id: 1
+        method: tasks.send
+        params:
+          payload:
+            text: Hello
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Presente si la invocación fue exitosa
+        error:
+          type: string
+          description: Presente si la invocación falló
+      example:
+        id: 1
+        result:
+          id: task-123
+          status: submitted

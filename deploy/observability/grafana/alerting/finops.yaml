@@ -1,0 +1,131 @@
+# Grafana Alerting — FinOps rules for the AI Gateway.
+#
+# File provisioning format (apiVersion 1): mount under
+#   <grafana>/provisioning/alerting/   (or import via the provisioning API — see ../../README.md)
+#
+# Datasource: every query reads the Prometheus/Mimir datasource whose UID is in the
+# GRAFANA_PROMETHEUS_UID env var of the Grafana process ($__env{} works in string
+# fields only). The hourly-cost threshold is a number in the rule: edit it.
+#
+# Metric names are the OTLP → Prometheus translation of MetricCatalog.js
+# (verified against grafana/otel-lgtm): gateway_finops_*_total, gateway_llm_cost_usd_total.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: ai-gateway-finops
+    folder: AI Gateway
+    interval: 1m
+    rules:
+      - uid: aigw-finops-hard-threshold
+        title: Budget/quota reached (hard threshold)
+        condition: C
+        noDataState: OK      # these counters only exist once something happens
+        execErrState: Error
+        for: 0s
+        labels: { severity: critical, team: ai-gateway }
+        annotations:
+          summary: 'A FinOps limit reached 100% ({{ $labels.scope_type }} · {{ $labels.metric }} per {{ $labels.window }})'
+          description: 'Calls under a reject limit are now refused (402/429). Check GET /finops/limits/{id}/status and the gateway.finops.threshold event for the limit id.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum by (scope_type, metric, window) (increase(gateway_finops_threshold_total{result="hard"}[10m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: aigw-finops-soft-threshold
+        title: Budget/quota soft threshold crossed
+        condition: C
+        noDataState: OK      # these counters only exist once something happens
+        execErrState: Error
+        for: 0s
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: 'A FinOps limit crossed its softLimitPct ({{ $labels.scope_type }} · {{ $labels.metric }} per {{ $labels.window }})'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum by (scope_type, metric, window) (increase(gateway_finops_threshold_total{result="soft"}[10m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: aigw-finops-rejections
+        title: LLM calls rejected by budgets/quotas
+        condition: C
+        noDataState: OK      # these counters only exist once something happens
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: '{{ $values.A.Value }} calls rejected in 5m ({{ $labels.scope_type }} · {{ $labels.metric }})'
+          description: 'Sustained 402 BUDGET_EXCEEDED / 429 QUOTA_EXCEEDED / 402 TASK_BUDGET_EXCEEDED.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum by (scope_type, metric) (increase(gateway_finops_rejected_total[5m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: aigw-finops-cost-spike
+        title: LLM cost per hour above threshold
+        condition: C
+        noDataState: OK      # these counters only exist once something happens
+        execErrState: Error
+        for: 10m
+        labels: { severity: warning, team: ai-gateway }
+        annotations:
+          summary: 'LLM cost in the last hour: {{ printf "%.2f" $values.A.Value }} USD'
+          description: 'Threshold: 50 USD/h (edit the rule). Break it down with the "AI Gateway — Cost and usage" dashboard or GET /usage/summary?groupBy=tenantId,model.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum(increase(gateway_llm_cost_usd_total[1h]))' }
+          - refId: C
+            datasourceUid: __expr__
+            # USD per hour — adjust to the deployment's normal spend (Grafana can't take this from an env var).
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [50] } }] }
+
+      - uid: aigw-finops-unpriced
+        title: LLM calls to models without a price
+        condition: C
+        noDataState: OK      # these counters only exist once something happens
+        execErrState: Error
+        for: 0s
+        labels: { severity: info, team: ai-gateway }
+        annotations:
+          summary: 'Calls to {{ $labels.provider }}/{{ $labels.model }} have no price — their cost is missing from budgets and reports'
+          description: 'Add the price to the card or PUT /llm/providers/{id}/prices/{model}.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum by (provider, model) (increase(gateway_finops_unpriced_calls_total[1h]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: aigw-finops-store-errors
+        title: FinOps counter store failing (limits not enforced)
+        condition: C
+        noDataState: OK      # these counters only exist once something happens
+        execErrState: Error
+        for: 2m
+        labels: { severity: critical, team: ai-gateway }
+        annotations:
+          summary: 'Budget/quota counters are failing — with finops.failMode open, limits are NOT being enforced'
+          description: 'Check persistence.usecases.finopsCounter (Redis/Valkey).'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: $__env{GRAFANA_PROMETHEUS_UID}
+            model: { refId: A, instant: true, expr: 'sum(increase(gateway_finops_store_errors_total[5m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }

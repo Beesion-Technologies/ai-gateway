@@ -1,0 +1,34 @@
+id: Blazedpath
+domain: code-generation
+name: Blazedpath (self-hosted)
+description: |
+  Self-hosted deployment serving two models behind the same OpenAI-compatible
+  /v1/chat/completions endpoint: a fine-tuned model specialized for
+  generating Blazedpath low-code platform artifacts (e.g. RdsTable
+  definitions) from natural-language instructions, and the raw base model
+  for general-purpose tasks (translation, documentation, etc.).
+provider:
+  organization: Beesion
+  url: null
+pricing:
+  type: self-hosted
+  plan: null
+capabilities:
+  - Blazedpath low-code artifact generation from natural language
+  - General-purpose tasks (translation, documentation, etc.) via the base model
+  - Chat-completions (OpenAI-compatible wire format)
+models:
+  - id: blazedpath
+    name: Blazedpath
+    default: true
+    description: Fine-tuned model (LoRA applied) specialized for Blazedpath
+      artifact generation.
+  - id: mistral-base
+    name: Mistral Base
+    default: false
+    description: Mistral-7B-Instruct-v0.3, raw (no LoRA), for general-purpose
+      tasks.
+links:
+  documentation: null
+  dashboard: null
+  demo: null

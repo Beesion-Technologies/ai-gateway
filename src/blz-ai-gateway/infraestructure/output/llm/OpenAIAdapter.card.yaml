@@ -1,0 +1,95 @@
+id: OpenAI
+domain: general
+name: OpenAI (GPT)
+description: |
+  OpenAI's chat-completions models, accessed here through the native Chat
+  Completions API. Near-passthrough translation from LlmProvider's OpenAI-format
+  request, since the wire format already matches.
+provider:
+  organization: OpenAI
+  url: https://openai.com
+pricing:
+  type: paid
+  plan: pay-as-you-go
+capabilities:
+  - Multi-turn dialogue
+  - Tool use / function calling
+  - Vision (image understanding)
+  - JSON mode / structured output
+models:
+  # Prices in USD per 1M tokens (cacheRead = cached input) — check OpenAI's current pricing.
+  - id: gpt-4o
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: GPT-4o
+    default: true
+    description: Balanced flagship model — this adapter's default when llm.model is omitted.
+    price: { input: 2.5, output: 10, cacheRead: 1.25 }
+  - id: gpt-4o-mini
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: GPT-4o mini
+    description: Smaller, faster, cheaper model for lightweight tasks.
+    price: { input: 0.15, output: 0.6, cacheRead: 0.075 }
+  - id: gpt-4.1
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: GPT-4.1
+    description: Long-context (1M) model, strong at instruction following and tool use.
+    price: { input: 2, output: 8, cacheRead: 0.5 }
+  - id: gpt-4.1-mini
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: GPT-4.1 mini
+    description: Cheaper GPT-4.1.
+    price: { input: 0.4, output: 1.6, cacheRead: 0.1 }
+  - id: gpt-5
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: GPT-5
+    description: Reasoning model (reasoning_effort; reasoning tokens billed as output).
+    price: { input: 1.25, output: 10, cacheRead: 0.125 }
+  - id: gpt-5-mini
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: GPT-5 mini
+    description: Cheaper reasoning model.
+    price: { input: 0.25, output: 2, cacheRead: 0.025 }
+  - id: o4-mini
+    capabilities: [vision, tools, json_schema, file]   # checked by the `capabilities` pipeline stage; file = reads PDFs natively (no gateway extraction in documents.extract: auto)
+    name: o4-mini
+    description: Small reasoning model.
+    price: { input: 1.1, output: 4.4, cacheRead: 0.275 }
+  # type: embedding → served by POST /v1/embeddings (not by /v1/chat/completions).
+  - id: text-embedding-3-small
+    name: Text Embedding 3 Small
+    type: embedding
+    description: Embeddings (1536 dimensions, reducible with `dimensions`).
+    price: { input: 0.02, output: 0 }
+  - id: text-embedding-3-large
+    name: Text Embedding 3 Large
+    type: embedding
+    description: Higher-quality embeddings (3072 dimensions, reducible with `dimensions`).
+    price: { input: 0.13, output: 0 }
+  # type: image → served by POST /v1/images/generations. No card price: it depends on size and
+  # quality — set one at runtime (PUT /llm/providers/OpenAI/prices/{model}, `perImage`) for the sizes you allow.
+  - id: gpt-image-1
+    name: GPT Image 1
+    type: image
+    description: Image generation (reports token usage).
+  - id: dall-e-3
+    name: DALL·E 3
+    type: image
+    description: Image generation (one image per request).
+  # type: realtime → the realtime voice WebSocket (transports.realtime). Prices in USD per 1M tokens;
+  # audio tokens have their own (audioInput / audioOutput) — check OpenAI's current pricing.
+  - id: gpt-realtime
+    name: GPT Realtime
+    type: realtime
+    description: Speech-to-speech voice sessions (PBX, WhatsApp) with function calling.
+    price:
+      input: 4
+      output: 16
+      cacheRead: 0.4
+      audioInput: 32
+      audioOutput: 64
+      audioCacheRead: 0.4
+      imageInput: 5
+links:
+  documentation: https://platform.openai.com/docs
+  dashboard: https://platform.openai.com/api-keys
+  demo: null

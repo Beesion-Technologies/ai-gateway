@@ -1,0 +1,26 @@
+# MCP REST server: example configuration. $VAR is read from the environment.
+server:
+  timeout: 120000
+
+persistence:
+  usecases:
+    service:  { adapter: mongodb, collection: McpServices }
+    tool:     { adapter: mongodb, collection: McpTools }
+    prompt:   { adapter: mongodb, collection: McpPrompts }
+    resource: { adapter: mongodb, collection: McpResources }
+    session:  { adapter: redis, prefix: "mcp:sessions:" }
+  connections:
+    mongodb: $MONGODB_CONNECTION
+    redis:   $REDIS_CONNECTION
+
+transports:
+  http:      { port: 3011, host: 0.0.0.0 }
+  httpSse:   { port: 3012, host: 0.0.0.0 }
+  webSocket: { port: 3013, host: 0.0.0.0 }
+
+# REST services exposed as MCP tools
+services:
+  - name: billing
+    swaggerUrl: https://api.example.com/v3/api-docs
+    baseUrl:    https://api.example.com
+    # transformConfigPath: /config/transforms/billing.yaml

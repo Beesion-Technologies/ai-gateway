@@ -1,0 +1,47 @@
+# AI gateway: example configuration. $VAR is read from the environment.
+telemetry:
+  adapter: noop   # or otel
+
+persistence:
+  usecases:
+    document:      { adapter: mongodb, collection: GatewayConnections }
+    approval:      { adapter: redis, prefix: "gw:approvals:" }
+    conversation:  { adapter: mongodb, prefix: Gateway }
+    session:       { adapter: redis, prefix: "gw:sessions:mcp:" }
+    trace:         { adapter: redis, prefix: "gw:traces:" }
+    mcp:           { adapter: mongodb, collection: GatewayMcp }
+    authorization: { adapter: mongodb, collection: GatewayAuthorization }
+  connections:
+    mongodb: $MONGODB_CONNECTION
+    redis:   $REDIS_CONNECTION
+
+aiCredentials:
+  - account: default
+    agent:   Claude
+    apiKey:  $ANTHROPIC_API_KEY
+
+mcpServers:
+  blz-mcp-restserver:
+    transport:  websocket
+    implements: [tools]
+    url:        ws://mcp-restserver:3013
+
+agentServers:
+  blz-agent-server:
+    transport: httpsse
+    url:       http://agent-server:4012
+
+authentication:
+  adapter:      keycloak-basic
+  host:         https://keycloak.example.com
+  realm:        ai
+  clientId:     ai-gateway
+  clientSecret: $KEYCLOAK_CLIENT_SECRET
+
+transports:
+  http:    { port: 5011, host: 0.0.0.0 }
+  httpSse: { port: 5012, host: 0.0.0.0 }
+
+sessions:
+  ttlSeconds: 300
+  keyPrefix:  "gw:sessions:"

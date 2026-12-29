@@ -1,0 +1,101 @@
+{
+  "name": "@beesionllc/ai",
+  "version": "2.0.0",
+  "private": true,
+  "description": "AI gateway, MCP and A2A runtime for Node.js applications",
+  "author": "Beesion Technologies LLC <info@beesion.com>",
+  "contributors": [
+    "Kioshi Okamoto <kokamoto@beesion.com>",
+    "Flavio Lionel Rita <frita@beesion.com>"
+  ],
+  "homepage": "https://github.com/Beesion-Technologies/ai-gateway#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Beesion-Technologies/ai-gateway.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Beesion-Technologies/ai-gateway/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "blz-agent-server": "dist/blz-agent-server/server.js",
+    "blz-mcp-restserver": "dist/blz-mcp-restserver/server.js"
+  },
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "@blazedpath/commons": "^4.5.1 || ^5.0.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.78.0",
+    "@azure/msal-node": "^5.6.0",
+    "@google/generative-ai": "^0.24.1",
+    "@hapi/hapi": "^21.4.7",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/auto-instrumentations-node": "^0.79.0",
+    "@opentelemetry/exporter-metrics-otlp-grpc": "^0.221.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.221.0",
+    "@opentelemetry/exporter-prometheus": "^0.221.0",
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.221.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.221.0",
+    "@opentelemetry/resources": "^2.10.0",
+    "@opentelemetry/sdk-metrics": "^2.10.0",
+    "@opentelemetry/sdk-node": "^0.221.0",
+    "@opentelemetry/semantic-conventions": "^1.43.0",
+    "axios": "^1.12.0",
+    "decimal.js": "^10.6.0",
+    "eventsource": "^3.0.7",
+    "form-data": "^2.5.6",
+    "handlebars": "^4.7.8",
+    "ioredis": "^5.6.0",
+    "jose": "^6.2.13",
+    "js-yaml": "^4.1.0",
+    "jsonata": "^2.1.0",
+    "jsonschema": "^1.4.1",
+    "kafkajs": "^2.2.4",
+    "mammoth": "^1.12.0",
+    "openai": "^6.27.0",
+    "pdf-parse-new": "^2.0.0",
+    "pino": "^9.7.0",
+    "semver": "^7.6.0",
+    "ws": "^8.22.0",
+    "zod": "^4.3.5"
+  },
+  "optionalDependencies": {
+    "nats": "^2.29.3"
+  },
+  "devDependencies": {
+    "@blazedpath/commons": "5.0.3",
+    "@types/node": "20.11.17",
+    "glob": "^13.0.6",
+    "jest": "^29.7.0",
+    "rimraf": "^6.1.2",
+    "terser": "^5.46.0",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "whatwg-url": "^14.2.0"
+  },
+  "scripts": {
+    "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "clean": "rimraf dist",
+    "build:js": "node scripts/build-js.cjs",
+    "build:types": "tsc -p tsconfig.types.json",
+    "build": "npm run clean && npm run build:js && npm run build:types",
+    "deps:check": "node scripts/deps-check.cjs",
+    "licenses:check": "node scripts/licenses-check.cjs",
+    "pack:check": "node scripts/pack-check.cjs",
+    "prepublishOnly": "npm run deps:check && npm run licenses:check && npm run build && npm run pack:check",
+    "images:build": "node scripts/images.cjs build",
+    "images:push": "node scripts/images.cjs push",
+    "images:lock": "node scripts/images.cjs lock"
+  }
+}

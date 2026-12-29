@@ -1,0 +1,318 @@
+openapi: 3.0.3
+info:
+  title: AiGateway SSE API
+  description: |
+    HTTP + SSE transport exposed by **AiGatewayHttpSseAdapter**.
+
+    ### Flujo de uso
+    1. El cliente abre `GET {prefix}/sse` → recibe un canal SSE persistente.
+    2. El servidor envía un evento `endpoint` con la URL del RPC, p. ej. `{prefix}/rpc?sessionId=<id>`.
+    3. El cliente hace `POST {prefix}/rpc?sessionId=<id>` con mensajes **JSON-RPC 2.0**.
+    4. Las respuestas llegan como eventos `message` por el canal SSE.
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Current host (same origin that serves this Swagger UI)
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      example:
+        error: No active SSE session. Connect to GET /sse first.
+
+    UserMetadata:
+      type: object
+      properties:
+        username:
+          type: string
+          nullable: true
+      example:
+        username: alice
+
+    GatewayStatus:
+      type: object
+      description: Free-form status object returned by AiGateway.getStatus()
+      example:
+        connections: 3
+        uptime: 120
+
+    Session:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        username:
+          type: string
+          nullable: true
+        connectedAt:
+          type: string
+          format: date-time
+
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method, id]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          description: AiGateway method name (e.g. mcpListTools, a2aSendTask)
+        params:
+          type: object
+          description: Method parameters (varies per method)
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        method: mcpListTools
+        params:
+          connectionName: my-connection
+
+    JsonRpcResponse:
+      type: object
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          description: Present on success
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+      example:
+        jsonrpc: '2.0'
+        id: 1
+        result:
+          - name: my-tool
+            description: Does something useful
+
+# ═══════════════════════════════════════════════════════════════════════════════
+paths:
+
+  /sse:
+    get:
+      tags: [SSE Channel]
+      summary: Open SSE channel
+      description: |
+        Abre un canal **Server-Sent Events** persistente.  
+        El servidor responde inmediatamente con un evento `endpoint`:
+
+        ```
+        event: endpoint
+        data: /rpc?sessionId=<sessionId>
+        ```
+
+        Usa esa URL para enviar mensajes JSON-RPC vía `POST /rpc`.  
+        Las respuestas llegarán como eventos `message` por este mismo canal.
+
+        El `sessionId` también se entrega en la cabecera de respuesta `X-Session-Id`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SSE stream abierto
+          headers:
+            X-Session-Id:
+              description: Identificador único de la sesión SSE
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+                example: text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              examples:
+                endpoint_event:
+                  summary: Primer evento enviado por el servidor
+                  value: "event: endpoint\ndata: /rpc?sessionId=1717300000000-abc123\n\n"
+                message_event:
+                  summary: Respuesta JSON-RPC posterior
+                  value: "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":[]}\n\n"
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /rpc:
+    post:
+      tags: [JSON-RPC]
+      summary: Enviar mensaje JSON-RPC
+      description: |
+        Envía un mensaje **JSON-RPC 2.0** al gateway.  
+        El `sessionId` obtenido del evento `endpoint` debe pasarse como query param.
+
+        La respuesta HTTP es siempre `202 Accepted` (vacía).  
+        La respuesta JSON-RPC llega como evento `message` por el canal SSE asociado.
+
+        ### Métodos disponibles (selección)
+
+        | Método | Descripción |
+        |--------|-------------|
+        | `mcpListTools` | Lista herramientas de una conexión MCP |
+        | `mcpCallTool` | Ejecuta una herramienta MCP |
+        | `mcpListResources` | Lista recursos de una conexión MCP |
+        | `mcpReadResource` | Lee un recurso MCP por URI |
+        | `mcpListPrompts` | Lista prompts de una conexión MCP |
+        | `mcpGetPrompt` | Obtiene/ejecuta un prompt MCP |
+        | `mcpSearchTools` | Busca herramientas entre todas las conexiones |
+        | `mcpSearchResources` | Busca recursos entre todas las conexiones |
+        | `mcpSearchPrompts` | Busca prompts entre todas las conexiones |
+        | `a2aSendTask` | Envía una tarea a un agente A2A |
+        | `a2aGetTask` | Obtiene el estado de una tarea |
+        | `a2aCancelTask` | Cancela una tarea |
+        | `a2aListCards` | Lista los agent cards registrados |
+        | `a2aGetCard` | Obtiene un agent card por nombre |
+        | `a2aSearchSkills` | Busca skills entre todos los agentes |
+        | *(cualquier método público de AiGateway)* | — |
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: query
+          required: true
+          description: ID de la sesión SSE activa (obtenido del evento `endpoint`)
+          schema:
+            type: string
+          example: 1717300000000-abc123
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+            examples:
+              list_tools:
+                summary: Listar herramientas de una conexión
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: mcpListTools
+                  params:
+                    connectionName: my-mcp
+              call_tool:
+                summary: Ejecutar una herramienta
+                value:
+                  jsonrpc: '2.0'
+                  id: 2
+                  method: mcpCallTool
+                  params:
+                    toolName: weather
+                    arguments:
+                      city: Madrid
+              send_task:
+                summary: Enviar tarea a agente A2A
+                value:
+                  jsonrpc: '2.0'
+                  id: 3
+                  method: a2aSendTask
+                  params:
+                    agentName: my-agent
+                    payload:
+                      text: Summarize this document
+      responses:
+        '202':
+          description: Mensaje aceptado — la respuesta llega por SSE
+        '400':
+          description: JSON inválido o sesión SSE no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /me:
+    get:
+      tags: [Utilidades]
+      summary: Información del usuario autenticado
+      description: Devuelve el `username` extraído del JWT/principal.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Metadata del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserMetadata'
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /status:
+    get:
+      tags: [Utilidades]
+      summary: Estado del gateway
+      description: Devuelve el objeto de estado retornado por `AiGateway.getStatus()`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Estado actual del gateway
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GatewayStatus'
+
+  /sessions:
+    get:
+      tags: [Utilidades]
+      summary: Listar sesiones activas
+      description: |
+        Devuelve las sesiones activas desde el `SessionService` inyectado.  
+        Retorna lista vacía si no hay `sessionService` configurado.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de sesiones
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        '401':
+          description: No autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

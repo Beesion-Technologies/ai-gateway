@@ -1,0 +1,22 @@
+# Spanish: common words that the NER model takes for names or places. One per line, compared as whole
+# words and ignoring case. Common words only: a word in this list is NEVER protected.
+Hola
+Adjunto
+Gracias
+Llamá
+Escribile
+Copiá
+Respondé
+Pedile
+Cerrá
+Redactá
+Mandá
+Avisá
+Fijate
+Decile
+Contame
+Armame
+Revisá
+Confirmá
+Aclarale
+Saludá
