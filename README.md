@@ -16,10 +16,10 @@ application or as a server.
 
 ## Installation
 
-> **Not published yet.** `@beesionllc/ai` is not on npmjs.org.
+> **Not published yet.** `@beesionllc/ai-gateway` is not on npmjs.org.
 
 ```sh
-npm install @beesionllc/ai @beesionllc/commons
+npm install @beesionllc/ai-gateway @beesionllc/commons
 ```
 
 Requires Node.js 22.22.2 or later (24.15 or later if you use Node.js 24). The package uses
@@ -33,7 +33,7 @@ CommonJS and includes TypeScript declarations.
 This gateway keeps everything in memory, so it needs no database:
 
 ```js
-const { AiGatewayBuilder } = require('@beesionllc/ai');
+const { AiGatewayBuilder } = require('@beesionllc/ai-gateway');
 
 const memory = { adapter: 'memory', prefix: 'gateway' };
 

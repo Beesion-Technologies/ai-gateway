@@ -1,7 +1,7 @@
 {
   "name": "bee-agent-server",
   "private": true,
-  "description": "bee-agent-server: container image of the @beesionllc/ai agent-server. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
+  "description": "bee-agent-server: container image of the @beesionllc/ai-gateway agent-server. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
   "serverDependencies": {
     "@beesionllc/commons": "6.0.0-rc.1",
     "js-yaml": "^4.1.1"

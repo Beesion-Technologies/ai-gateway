@@ -1,7 +1,6 @@
 {
-  "name": "@beesionllc/ai",
+  "name": "@beesionllc/ai-gateway",
   "version": "2.0.0",
-  "private": true,
   "description": "AI gateway, MCP and A2A runtime for Node.js applications",
   "author": "Beesion Technologies LLC <info@beesion.com>",
   "contributors": [

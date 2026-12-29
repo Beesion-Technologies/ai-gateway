@@ -1,7 +1,7 @@
 {
   "name": "bee-ai-gateway",
   "private": true,
-  "description": "bee-ai-gateway: container image of the @beesionllc/ai ai-gateway. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
+  "description": "bee-ai-gateway: container image of the @beesionllc/ai-gateway ai-gateway. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
   "serverDependencies": {
     "@beesionllc/commons": "6.0.0-rc.1",
     "axios": "^1.20.0",

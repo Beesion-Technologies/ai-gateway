@@ -11,7 +11,7 @@ const { loadCard } = CardLoader;
  * Calls a self-hosted `faster-whisper-server` instance (OpenAI Audio API
  * compatible: https://github.com/fedirz/faster-whisper-server) over
  * `POST /v1/audio/transcriptions` (multipart/form-data). Protocol handling
- * lives in the shared `WhisperCompatibleAdapter` base (`@beesionllc/ai`)
+ * lives in the shared `WhisperCompatibleAdapter` base (`@beesionllc/ai-gateway`)
  * — this class only supplies id/model/serviceUrl/card. The core package's
  * `OpenAiAudioAdapter` (OpenAI's real cloud transcription API) extends the
  * same base.

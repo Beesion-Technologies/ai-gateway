@@ -2,9 +2,9 @@
 
 | Folder | Image | Tag |
 |---|---|---|
-| [`ai-gateway/`](ai-gateway/README.md) | `bee-ai-gateway` | Version of `@beesionllc/ai` |
-| [`agent-server/`](agent-server/README.md) | `bee-agent-server` | Version of `@beesionllc/ai` |
-| [`mcp-restserver/`](mcp-restserver/README.md) | `bee-mcp-restserver` | Version of `@beesionllc/ai` |
+| [`ai-gateway/`](ai-gateway/README.md) | `bee-ai-gateway` | Version of `@beesionllc/ai-gateway` |
+| [`agent-server/`](agent-server/README.md) | `bee-agent-server` | Version of `@beesionllc/ai-gateway` |
+| [`mcp-restserver/`](mcp-restserver/README.md) | `bee-mcp-restserver` | Version of `@beesionllc/ai-gateway` |
 | [`ai-presidio/`](ai-presidio/README.md) | `bee-ai-presidio` | `VERSION` plus the language: `-es`, `-pt`, `-en` |
 | [`ai-moondream/`](ai-moondream/README.md) | `bee-ai-moondream` | `VERSION` |
 

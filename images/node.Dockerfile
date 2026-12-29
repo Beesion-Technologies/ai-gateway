@@ -4,7 +4,7 @@
 # The Node images (bee-ai-gateway, bee-agent-server, bee-mcp-restserver): one Dockerfile, the server
 # picked by SERVER. Built from the REPO ROOT (npm run images:build does it):
 #   podman build -f images/node.Dockerfile --build-arg SERVER=ai-gateway -t bee-ai-gateway:dev .
-# @beesionllc/ai is this checkout's src/, built like the published package. Configuration is a mounted
+# @beesionllc/ai-gateway is this checkout's src/, built like the published package. Configuration is a mounted
 # YAML file, never baked in (see images/<server>/README.md).
 #
 # Layer order, so a change to src/ only rebuilds a few MB: the dependencies (one tree, pinned by
@@ -12,7 +12,7 @@
 # the library and the server's files go on top.
 ARG SERVER
 
-# ── @beesionllc/ai from src/ (the same in every image: built once, cached for the three) ──
+# ── @beesionllc/ai-gateway from src/ (the same in every image: built once, cached for the three) ──
 FROM node:24-alpine AS lib
 WORKDIR /lib
 COPY package.json package-lock.json ./
@@ -41,8 +41,8 @@ RUN mkdir /out && cp /server/entrypoint.js /server/beesion-ai.js /out/ \
 FROM deps
 ARG SERVER
 ARG PORTS
-COPY --from=lib /lib/package.json ./node_modules/@beesionllc/ai/package.json
-COPY --from=lib /lib/dist ./node_modules/@beesionllc/ai/dist
+COPY --from=lib /lib/package.json ./node_modules/@beesionllc/ai-gateway/package.json
+COPY --from=lib /lib/dist ./node_modules/@beesionllc/ai-gateway/dist
 COPY --from=server /out ./
 COPY LICENSE NOTICE ./
 USER appuser

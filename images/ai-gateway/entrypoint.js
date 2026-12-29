@@ -8,12 +8,12 @@ const ai = require('./beesion-ai.js');
 // Extra LLM adapters — everything beyond the "most common" providers
 // (Claude, OpenAI, OpenAiAudio, Gemini, Blazedpath) that AiGatewayBuilder
 // wires in by default. Each of these lives here rather than inside
-// @beesionllc/ai and is added via the open/closed extension point
+// @beesionllc/ai-gateway and is added via the open/closed extension point
 // AiGateway#llmRegisterAdapter() below — no core file needs to change to
 // add, remove, or version one of these independently.
 //
 // CardLoader, SelfHostedAdapter, WhisperCompatibleAdapter and
-// AiGateway#llmRegisterAdapter come from @beesionllc/ai.
+// AiGateway#llmRegisterAdapter come from @beesionllc/ai-gateway.
 const CohereAdapter = require('./llm-adapters/CohereAdapter.js');
 const GroqAdapter = require('./llm-adapters/GroqAdapter.js');
 const HuggingFaceAdapter = require('./llm-adapters/HuggingFaceAdapter.js');

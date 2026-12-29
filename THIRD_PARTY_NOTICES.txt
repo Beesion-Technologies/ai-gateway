@@ -4,7 +4,7 @@ THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 
 Product:      Beesion AI Gateway
 Version:      2.0.0
-Artifact:     npm package @beesionllc/ai
+Artifact:     npm package @beesionllc/ai-gateway
 
 Beesion AI Gateway is licensed under the Apache License, Version 2.0. See the
 LICENSE and NOTICE files distributed with this product.

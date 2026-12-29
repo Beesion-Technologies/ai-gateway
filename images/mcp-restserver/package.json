@@ -1,7 +1,7 @@
 {
   "name": "bee-mcp-restserver",
   "private": true,
-  "description": "bee-mcp-restserver: container image of the @beesionllc/ai mcp-restserver. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
+  "description": "bee-mcp-restserver: container image of the @beesionllc/ai-gateway mcp-restserver. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
   "serverDependencies": {
     "@beesionllc/commons": "6.0.0-rc.1",
     "js-yaml": "^4.1.1"

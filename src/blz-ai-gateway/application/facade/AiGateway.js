@@ -233,7 +233,7 @@ module.exports = class AiGateway {
      *     transport:    'stdio',
      *     command:    'npx',
      *     implements: ['tools'],
-     *     args:       ['-y', '-p', '@beesionllc/ai', '--', 'blz-mcp-restserver'],
+     *     args:       ['-y', '-p', '@beesionllc/ai-gateway', '--', 'blz-mcp-restserver'],
      *     npmrc: [
      *       { key: '@blazedpath:registry', value: 'https://npm.example.com/repository/npm/' },
      *       { key: '//npm.example.com/repository/npm/:_auth', value: '$NPM_REGISTRY_AUTH' },
@@ -710,7 +710,7 @@ module.exports = class AiGateway {
      *     name:    'blz-agent-server',
      *     transport: 'stdio',
      *     command: 'npx',
-     *     args:    ['-y', '-p', '@beesionllc/ai', '--', 'blz-agent-server'],
+     *     args:    ['-y', '-p', '@beesionllc/ai-gateway', '--', 'blz-agent-server'],
      *     npmrc: [
      *       { key: '@blazedpath:registry', value: 'https://npm.example.com/repository/npm/' },
      *       { key: '//npm.example.com/repository/npm/:_auth', value: '$NPM_REGISTRY_AUTH' },

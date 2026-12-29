@@ -7,7 +7,7 @@ const { ListResourcesResultSchema, ListResourceTemplatesResultSchema, ListPrompt
 const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
 const mcpEndpoint = require('../../../../shared/McpEndpoint.js');
 
-// Servers on @beesionllc/ai up to 1.5.4 end these lists with `nextCursor: null`, which the SDK rejects.
+// Servers on @beesion/ai up to 1.5.4 end these lists with `nextCursor: null`, which the SDK rejects.
 const lenient = (schema) => schema.extend({ nextCursor: schema.shape.nextCursor.nullable() });
 const LIST_SCHEMAS = {
   'resources/list':           lenient(ListResourcesResultSchema),

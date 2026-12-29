@@ -44,9 +44,9 @@ const { openAiCompatibleSpeak } = require('./Speech.js');
  * EXTENDING:
  *   Create one subclass per deployed service in its own file:
  *
- *   const { WhisperCompatibleAdapter } = require('@beesionllc/ai');
+ *   const { WhisperCompatibleAdapter } = require('@beesionllc/ai-gateway');
  *   const path = require('path');
- *   const { loadCard } = require('@beesionllc/ai').CardLoader;
+ *   const { loadCard } = require('@beesionllc/ai-gateway').CardLoader;
  *
  *   module.exports = class WhisperAdapter extends WhisperCompatibleAdapter {
  *     constructor(serviceUrl) {

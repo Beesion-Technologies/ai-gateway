@@ -44,7 +44,7 @@ Please give us a reasonable time to release a fix before disclosing the issue pu
 In scope:
 
 - the Beesion AI Gateway source code in this repository
-- the `@beesionllc/ai` package published on npmjs.org
+- the `@beesionllc/ai-gateway` package published on npmjs.org
 - official container images and release artifacts
 
 Out of scope:
