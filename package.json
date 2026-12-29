@@ -31,7 +31,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
-    "@beesionllc/commons": "^6.0.0"
+    "@beesionllc/commons": "^6.0.0-rc.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",
@@ -73,7 +73,7 @@
     "nats": "^2.29.3"
   },
   "devDependencies": {
-    "@beesionllc/commons": "6.0.0",
+    "@beesionllc/commons": "6.0.0-rc.1",
     "@types/node": "20.11.17",
     "glob": "^13.0.6",
     "jest": "^29.7.0",

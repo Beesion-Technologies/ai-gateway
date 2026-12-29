@@ -3,7 +3,7 @@
   "private": true,
   "description": "bee-ai-gateway: container image of the @beesionllc/ai ai-gateway. `dependencies` is generated (npm run images:lock): the library's plus `serverDependencies`",
   "serverDependencies": {
-    "@beesionllc/commons": "6.0.0",
+    "@beesionllc/commons": "6.0.0-rc.1",
     "axios": "^1.20.0",
     "js-yaml": "^4.1.1",
     "openai": "^6.49.0"
@@ -11,7 +11,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",
     "@azure/msal-node": "^5.6.0",
-    "@beesionllc/commons": "6.0.0",
+    "@beesionllc/commons": "6.0.0-rc.1",
     "@google/generative-ai": "^0.24.1",
     "@hapi/hapi": "^21.4.7",
     "@modelcontextprotocol/sdk": "^1.29.0",
