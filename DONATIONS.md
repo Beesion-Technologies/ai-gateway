@@ -41,6 +41,7 @@ Organizations sponsoring Beesion AI Gateway at a recurring level may be listed h
 
 | Sponsor | Level | Since |
 |---|---|---|
+| _Beesion Technologies_ | _Gold_ | _2026-11_ |
 | _Your organization_ | _Gold_ | _2027-01_ |
 
 ## Commercial support
