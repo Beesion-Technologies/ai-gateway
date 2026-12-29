@@ -4,13 +4,13 @@ info:
   title: AgentServer WebSocket API
   version: 1.0.0
   description: |
-    Transporte **WebSocket** expuesto por **AgentServerWebSocketAdapter** para
-    cualquier `IAgentServer`. Un único canal, JSON-RPC-like (sin envelope `jsonrpc`),
-    resuelto por el mismo `AgentServerDispatcher` que usan los adaptadores HTTP y SSE.
+    **WebSocket** transport exposed by **AgentServerWebSocketAdapter** for
+    any `IAgentServer`. A single channel, JSON-RPC-like (without the `jsonrpc` envelope),
+    handled by the same `AgentServerDispatcher` as the HTTP and SSE adapters.
 
-    ### Autenticación (Auth A)
-    Validada durante el handshake de upgrade HTTP, vía la opción `auth` del constructor
-    (`bearer` / `basic` / `apikey`). Conexión rechazada con `401` antes del upgrade.
+    ### Authentication (Auth A)
+    Checked during the HTTP upgrade handshake, with the `auth` option of the constructor
+    (`bearer` / `basic` / `apikey`). The connection is rejected with `401` before the upgrade.
 
 servers:
   current:
@@ -37,23 +37,23 @@ channels:
   agentServerRpc:
     address: /
     description: |
-      ### Métodos disponibles (AgentServerDispatcher)
+      ### Available methods (AgentServerDispatcher)
 
-      | Método | Descripción |
+      | Method | Description |
       |--------|-------------|
-      | `agents.saveAgent` | Crea/actualiza la definición de un agente |
-      | `agents.deleteAgent` | Elimina un agente |
-      | `agents.getAgent` | Obtiene la definición de un agente |
-      | `agents.getCard` | Obtiene el agent card (descubrimiento A2A) |
-      | `agents.welcome` | Ejecuta el flujo de bienvenida de una skill |
-      | `tasks.send` | Envía una tarea al agente |
-      | `tasks.get` | Obtiene el estado de una tarea |
-      | `tasks.cancel` | Cancela una tarea |
-      | `tasks.fail` | Fuerza el estado failed de una tarea |
-      | `tasks.delete` | Elimina una tarea |
-      | `tasks.reply` | Responde a una tarea en input-required |
-      | `tasks.getTrace` | Obtiene la traza de ejecución |
-      | `tasks.deleteTrace` | Elimina la traza de una tarea |
+      | `agents.saveAgent` | Creates/updates the definition of an agent |
+      | `agents.deleteAgent` | Deletes an agent |
+      | `agents.getAgent` | Gets the definition of an agent |
+      | `agents.getCard` | Gets the agent card (A2A discovery) |
+      | `agents.welcome` | Runs the welcome flow of a skill |
+      | `tasks.send` | Sends a task to the agent |
+      | `tasks.get` | Gets the status of a task |
+      | `tasks.cancel` | Cancels a task |
+      | `tasks.fail` | Forces the failed status of a task |
+      | `tasks.delete` | Deletes a task |
+      | `tasks.reply` | Replies to an input-required task |
+      | `tasks.getTrace` | Gets the execution trace |
+      | `tasks.deleteTrace` | Deletes the trace of a task |
     messages:
       request:
         $ref: '#/components/messages/JsonRpcRequest'
@@ -65,25 +65,25 @@ operations:
     action: send
     channel:
       $ref: '#/channels/agentServerRpc'
-    summary: Cliente envía una invocación JSON-RPC
+    summary: The client sends a JSON-RPC call
     messages:
       - $ref: '#/channels/agentServerRpc/messages/request'
   receiveRpcResponse:
     action: receive
     channel:
       $ref: '#/channels/agentServerRpc'
-    summary: Servidor responde de forma asíncrona (correlacionada por id)
+    summary: The server replies asynchronously (correlated by id)
     messages:
       - $ref: '#/channels/agentServerRpc/messages/response'
 
 components:
   messages:
     JsonRpcRequest:
-      summary: Invocación de un método AgentServerDispatcher
+      summary: Call to an AgentServerDispatcher method
       payload:
         $ref: '#/components/schemas/JsonRpcRequest'
     JsonRpcResponse:
-      summary: Resultado o error de una invocación
+      summary: Result or error of a call
       payload:
         $ref: '#/components/schemas/JsonRpcResponse'
 
@@ -98,7 +98,7 @@ components:
             - type: integer
         method:
           type: string
-          description: Método del AgentServerDispatcher (ver tabla en la descripción del canal)
+          description: AgentServerDispatcher method (see the table in the channel description)
         params:
           type: object
       example:
@@ -116,10 +116,10 @@ components:
             - type: string
             - type: integer
         result:
-          description: Presente si la invocación fue exitosa
+          description: Present if the call succeeded
         error:
           type: string
-          description: Presente si la invocación falló
+          description: Present if the call failed
       example:
         id: 1
         result:

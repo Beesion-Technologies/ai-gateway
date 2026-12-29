@@ -4,15 +4,15 @@ info:
   description: |
     HTTP + SSE transport exposed by **AgentServerHttpSseAdapter** for any `IAgentServer`.
 
-    ### Flujo de uso
-    1. El cliente abre `GET {prefix}/sse` → recibe un canal SSE persistente.
-    2. El servidor envía un evento `endpoint` con la URL del RPC, p. ej. `{prefix}/rpc?sessionId=<id>`.
-    3. El cliente hace `POST {prefix}/rpc?sessionId=<id>` con mensajes **JSON-RPC 2.0** (métodos `AgentServerDispatcher`, ver tabla abajo).
-    4. Las respuestas llegan como eventos `message` por el canal SSE.
+    ### Usage flow
+    1. The client opens `GET {prefix}/sse` → it gets a persistent SSE channel.
+    2. The server sends an `endpoint` event with the RPC URL, e.g. `{prefix}/rpc?sessionId=<id>`.
+    3. The client calls `POST {prefix}/rpc?sessionId=<id>` with **JSON-RPC 2.0** messages (`AgentServerDispatcher` methods, see the table below).
+    4. The responses arrive as `message` events on the SSE channel.
 
-    ### Autenticación (Auth A)
-    Configurable vía la opción `auth` del constructor (`bearer` / `basic` / `apikey`).
-    Si no se configura, el servidor queda abierto.
+    ### Authentication (Auth A)
+    Set with the `auth` option of the constructor (`bearer` / `basic` / `apikey`).
+    Without it, the server is open.
   version: 1.0.0
 
 servers:
@@ -49,7 +49,7 @@ components:
             - type: integer
         method:
           type: string
-          description: Método del AgentServerDispatcher (p.ej. tasks.send, agents.getCard)
+          description: AgentServerDispatcher method (e.g. tasks.send, agents.getCard)
         params:
           type: object
       example:
@@ -85,20 +85,20 @@ paths:
       tags: [SSE Channel]
       summary: Open SSE channel
       description: |
-        Abre un canal **Server-Sent Events** persistente.
-        El servidor responde inmediatamente con un evento `endpoint`:
+        Opens a persistent **Server-Sent Events** channel.
+        The server replies immediately with an `endpoint` event:
 
         ```
         event: endpoint
         data: /rpc?sessionId=<sessionId>
         ```
 
-        El `sessionId` también se entrega en la cabecera de respuesta `X-Session-Id`.
+        The `sessionId` is also returned in the `X-Session-Id` response header.
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: SSE stream abierto
+          description: SSE stream opened
           headers:
             X-Session-Id:
               schema: { type: string }
@@ -106,7 +106,7 @@ paths:
             text/event-stream:
               schema: { type: string }
         '401':
-          description: No autorizado
+          description: Unauthorized
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -114,30 +114,30 @@ paths:
   /rpc:
     post:
       tags: [JSON-RPC]
-      summary: Enviar mensaje JSON-RPC
+      summary: Send a JSON-RPC message
       description: |
-        Envía un mensaje **JSON-RPC 2.0** al agent server.
-        El `sessionId` obtenido del evento `endpoint` debe pasarse como query param.
-        La respuesta HTTP es siempre `202 Accepted` (vacía); la respuesta JSON-RPC
-        llega como evento `message` por el canal SSE asociado.
+        Sends a **JSON-RPC 2.0** message to the agent server.
+        The `sessionId` from the `endpoint` event must be sent as a query param.
+        The HTTP response is always `202 Accepted` (empty); the JSON-RPC response
+        arrives as a `message` event on the associated SSE channel.
 
-        ### Métodos disponibles (AgentServerDispatcher)
+        ### Available methods (AgentServerDispatcher)
 
-        | Método | Descripción |
+        | Method | Description |
         |--------|-------------|
-        | `agents.saveAgent` | Crea/actualiza la definición de un agente |
-        | `agents.deleteAgent` | Elimina un agente |
-        | `agents.getAgent` | Obtiene la definición de un agente |
-        | `agents.getCard` | Obtiene el agent card (descubrimiento A2A) |
-        | `agents.welcome` | Ejecuta el flujo de bienvenida de una skill |
-        | `tasks.send` | Envía una tarea al agente |
-        | `tasks.get` | Obtiene el estado de una tarea |
-        | `tasks.cancel` | Cancela una tarea |
-        | `tasks.fail` | Fuerza el estado failed de una tarea |
-        | `tasks.delete` | Elimina una tarea |
-        | `tasks.reply` | Responde a una tarea en input-required |
-        | `tasks.getTrace` | Obtiene la traza de ejecución |
-        | `tasks.deleteTrace` | Elimina la traza de una tarea |
+        | `agents.saveAgent` | Creates/updates the definition of an agent |
+        | `agents.deleteAgent` | Deletes an agent |
+        | `agents.getAgent` | Gets the definition of an agent |
+        | `agents.getCard` | Gets the agent card (A2A discovery) |
+        | `agents.welcome` | Runs the welcome flow of a skill |
+        | `tasks.send` | Sends a task to the agent |
+        | `tasks.get` | Gets the status of a task |
+        | `tasks.cancel` | Cancels a task |
+        | `tasks.fail` | Forces the failed status of a task |
+        | `tasks.delete` | Deletes a task |
+        | `tasks.reply` | Replies to an input-required task |
+        | `tasks.getTrace` | Gets the execution trace |
+        | `tasks.deleteTrace` | Deletes the trace of a task |
       security:
         - bearerAuth: []
       parameters:
@@ -153,14 +153,14 @@ paths:
               $ref: '#/components/schemas/JsonRpcRequest'
       responses:
         '202':
-          description: Mensaje aceptado — la respuesta llega por SSE
+          description: Message accepted — the response arrives over SSE
         '400':
-          description: JSON inválido o sesión SSE no encontrada
+          description: Invalid JSON, or SSE session not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401':
-          description: No autorizado
+          description: Unauthorized
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -168,10 +168,10 @@ paths:
   /status:
     get:
       tags: [Utilidades]
-      summary: Estado del agent server
+      summary: Status of the agent server
       responses:
         '200':
-          description: Estado actual
+          description: Current status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GatewayStatus' }

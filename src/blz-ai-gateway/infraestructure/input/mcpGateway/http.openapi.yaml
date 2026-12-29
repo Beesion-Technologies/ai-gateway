@@ -3,8 +3,8 @@ info:
   title: McpGateway API
   description: |
     HTTP API exposed by **McpGatewayHttpAdapter** (Hapi.js).
-    Administra conexiones MCP (Model Context Protocol) y expone tools,
-    resources y prompts agregados de todas las conexiones registradas.
+    Manages MCP (Model Context Protocol) connections and exposes the tools,
+    resources and prompts of all the registered connections together.
   version: 1.0.0
 
 servers:
@@ -72,7 +72,7 @@ paths:
   /connections:
     post:
       tags: [Connections]
-      summary: Registrar una conexión MCP
+      summary: Register an MCP connection
       requestBody:
         required: true
         content:
@@ -81,7 +81,7 @@ paths:
               $ref: '#/components/schemas/McpConnection'
       responses:
         '201':
-          description: Conexión agregada
+          description: Connection added
           content:
             application/json:
               schema:
@@ -89,10 +89,10 @@ paths:
                 properties: { added: { type: boolean } }
     get:
       tags: [Connections]
-      summary: Listar nombres de conexiones registradas
+      summary: List the names of the registered connections
       responses:
         '200':
-          description: Lista de nombres
+          description: List of names
           content:
             application/json:
               schema:
@@ -110,17 +110,17 @@ paths:
         schema: { type: string }
     delete:
       tags: [Connections]
-      summary: Eliminar (soft-delete) una conexión
+      summary: Delete (soft-delete) a connection
       responses:
         '200':
-          description: Eliminada
+          description: Deleted
           content:
             application/json:
               schema:
                 type: object
                 properties: { removed: { type: boolean } }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -128,10 +128,10 @@ paths:
   /adapters:
     get:
       tags: [Connections]
-      summary: Listar nombres de adaptadores de transporte MCP disponibles
+      summary: List the names of the available MCP transport adapters
       responses:
         '200':
-          description: Lista de adaptadores
+          description: List of adapters
           content:
             application/json:
               schema:
@@ -144,7 +144,7 @@ paths:
   /register:
     post:
       tags: [Connections]
-      summary: Registrar y conectar en un solo paso
+      summary: Register and connect in one step
       requestBody:
         required: true
         content:
@@ -153,7 +153,7 @@ paths:
               $ref: '#/components/schemas/McpConnection'
       responses:
         '201':
-          description: Registrada
+          description: Registered
           content:
             application/json:
               schema:
@@ -168,15 +168,15 @@ paths:
         schema: { type: string }
     get:
       tags: [Connections]
-      summary: Estado de una conexión MCP
+      summary: Status of an MCP connection
       responses:
         '200':
-          description: Estado
+          description: Status
           content:
             application/json:
               schema: { type: object }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -184,7 +184,7 @@ paths:
   /tools:
     get:
       tags: [Tools]
-      summary: Listar herramientas agregadas de todas las conexiones
+      summary: List the tools of all the connections
       parameters:
         - name: cursor
           in: query
@@ -200,7 +200,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Lista paginada de herramientas
+          description: Paginated list of tools
           content:
             application/json:
               schema:
@@ -219,15 +219,15 @@ paths:
         schema: { type: string }
     get:
       tags: [Tools]
-      summary: Obtener una herramienta por nombre
+      summary: Get a tool by name
       responses:
         '200':
-          description: Herramienta
+          description: Tool
           content:
             application/json:
               schema: { $ref: '#/components/schemas/McpTool' }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -240,7 +240,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Tools]
-      summary: Ejecutar una herramienta
+      summary: Call a tool
       requestBody:
         content:
           application/json:
@@ -251,12 +251,12 @@ paths:
                   type: object
       responses:
         '200':
-          description: Resultado de la ejecución
+          description: Result of the call
           content:
             application/json:
               schema: { type: object }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -264,7 +264,7 @@ paths:
   /resources:
     get:
       tags: [Resources]
-      summary: Listar recursos agregados de todas las conexiones
+      summary: List the resources of all the connections
       parameters:
         - name: cursor
           in: query
@@ -277,7 +277,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Lista paginada de recursos
+          description: Paginated list of resources
           content:
             application/json:
               schema:
@@ -296,10 +296,10 @@ paths:
         schema: { type: string }
     get:
       tags: [Resources]
-      summary: Listar plantillas de recursos de una conexión
+      summary: List the resource templates of a connection
       responses:
         '200':
-          description: Plantillas
+          description: Templates
           content:
             application/json:
               schema: { type: object }
@@ -307,7 +307,7 @@ paths:
   /resources/read:
     post:
       tags: [Resources]
-      summary: Leer un recurso por URI
+      summary: Read a resource by URI
       requestBody:
         required: true
         content:
@@ -319,17 +319,17 @@ paths:
                 uri: { type: string }
       responses:
         '200':
-          description: Contenido del recurso
+          description: Content of the resource
           content:
             application/json:
               schema: { type: object }
         '400':
-          description: Falta uri
+          description: Missing uri
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -342,7 +342,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Resources]
-      summary: Suscribirse a cambios de un recurso
+      summary: Subscribe to the changes of a resource
       requestBody:
         required: true
         content:
@@ -354,7 +354,7 @@ paths:
                 uri: { type: string }
       responses:
         '200':
-          description: Suscrito
+          description: Subscribed
           content:
             application/json:
               schema:
@@ -362,7 +362,7 @@ paths:
                 properties: { subscribed: { type: boolean } }
     delete:
       tags: [Resources]
-      summary: Cancelar suscripción a un recurso
+      summary: Unsubscribe from a resource
       requestBody:
         required: true
         content:
@@ -374,7 +374,7 @@ paths:
                 uri: { type: string }
       responses:
         '200':
-          description: Desuscrito
+          description: Unsubscribed
           content:
             application/json:
               schema:
@@ -384,7 +384,7 @@ paths:
   /prompts:
     get:
       tags: [Prompts]
-      summary: Listar prompts agregados de todas las conexiones
+      summary: List the prompts of all the connections
       parameters:
         - name: cursor
           in: query
@@ -397,7 +397,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Lista paginada de prompts
+          description: Paginated list of prompts
           content:
             application/json:
               schema:
@@ -416,7 +416,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Prompts]
-      summary: Obtener/ejecutar un prompt
+      summary: Get/run a prompt
       requestBody:
         content:
           application/json:
@@ -427,12 +427,12 @@ paths:
                   type: object
       responses:
         '200':
-          description: Resultado del prompt
+          description: Result of the prompt
           content:
             application/json:
               schema: { type: object }
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -445,7 +445,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Utilidades]
-      summary: Configurar el nivel de logging de una conexión MCP
+      summary: Set the logging level of an MCP connection
       requestBody:
         content:
           application/json:
@@ -470,7 +470,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Utilidades]
-      summary: Solicitar autocompletado (MCP completion/complete)
+      summary: Request a completion (MCP completion/complete)
       requestBody:
         content:
           application/json:
@@ -481,7 +481,7 @@ paths:
                 argument: { type: object }
       responses:
         '200':
-          description: Resultado del autocompletado
+          description: Result of the completion
           content:
             application/json:
               schema: { type: object }

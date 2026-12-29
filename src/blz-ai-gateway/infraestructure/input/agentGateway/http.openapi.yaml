@@ -73,7 +73,7 @@ paths:
   /connections:
     post:
       tags: [Connections]
-      summary: Registrar una conexión A2A
+      summary: Register an A2A connection
       requestBody:
         required: true
         content:
@@ -82,23 +82,23 @@ paths:
               $ref: '#/components/schemas/A2AConnection'
       responses:
         '201':
-          description: Conexión agregada
+          description: Connection added
           content:
             application/json:
               schema:
                 type: object
                 properties: { added: { type: boolean } }
         '500':
-          description: Error interno
+          description: Internal error
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     get:
       tags: [Connections]
-      summary: Listar nombres de conexiones registradas
+      summary: List the names of the registered connections
       responses:
         '200':
-          description: Lista de nombres
+          description: List of names
           content:
             application/json:
               schema:
@@ -116,21 +116,21 @@ paths:
         schema: { type: string }
     get:
       tags: [Connections]
-      summary: Obtener una conexión por nombre
+      summary: Get a connection by name
       responses:
         '200':
-          description: Conexión encontrada
+          description: Connection found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/A2AConnection' }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     put:
       tags: [Connections]
-      summary: Actualizar una conexión
+      summary: Update a connection
       requestBody:
         required: true
         content:
@@ -138,30 +138,30 @@ paths:
             schema: { $ref: '#/components/schemas/A2AConnection' }
       responses:
         '200':
-          description: Actualizada
+          description: Updated
           content:
             application/json:
               schema:
                 type: object
                 properties: { updated: { type: boolean } }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     delete:
       tags: [Connections]
-      summary: Eliminar una conexión
+      summary: Delete a connection
       responses:
         '200':
-          description: Eliminada
+          description: Deleted
           content:
             application/json:
               schema:
                 type: object
                 properties: { removed: { type: boolean } }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -169,7 +169,7 @@ paths:
   /agents/register:
     post:
       tags: [Agents]
-      summary: Registrar un agente remoto (fetch del agent card)
+      summary: Register a remote agent (fetches the agent card)
       requestBody:
         required: true
         content:
@@ -181,10 +181,10 @@ paths:
                 connectionName: { type: string }
                 overrides:
                   type: object
-                  description: Overrides locales de descripción/skills
+                  description: Local overrides of the description/skills
       responses:
         '201':
-          description: Registrado
+          description: Registered
           content:
             application/json:
               schema:
@@ -194,7 +194,7 @@ paths:
   /agents:
     get:
       tags: [Agents]
-      summary: Listar agent cards registrados
+      summary: List the registered agent cards
       parameters:
         - name: connection
           in: query
@@ -207,7 +207,7 @@ paths:
           schema: { type: integer }
       responses:
         '200':
-          description: Lista paginada de agent cards
+          description: Paginated list of agent cards
           content:
             application/json:
               schema:
@@ -221,7 +221,7 @@ paths:
   /agents/search:
     get:
       tags: [Agents]
-      summary: Buscar agent cards
+      summary: Search agent cards
       parameters:
         - name: connection
           in: query
@@ -246,7 +246,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Resultado de búsqueda
+          description: Search result
           content:
             application/json:
               schema:
@@ -261,7 +261,7 @@ paths:
         schema: { type: string }
     get:
       tags: [Agents]
-      summary: Obtener un agent card por nombre
+      summary: Get an agent card by name
       responses:
         '200':
           description: Agent card
@@ -269,7 +269,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AgentCard' }
         '404':
-          description: No registrado
+          description: Not registered
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -282,7 +282,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Agents]
-      summary: Ejecutar el flujo de bienvenida de una skill
+      summary: Run the welcome flow of a skill
       requestBody:
         content:
           application/json:
@@ -293,14 +293,14 @@ paths:
                 data: { type: object }
       responses:
         '200':
-          description: Resultado del welcome
+          description: Result of the welcome flow
           content:
             application/json:
               schema:
                 type: object
                 properties: { welcome: {} }
         '404':
-          description: Agente no registrado
+          description: Agent not registered
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -308,7 +308,7 @@ paths:
   /skills/search:
     get:
       tags: [Skills]
-      summary: Buscar skills entre todos los agentes registrados
+      summary: Search the skills of all the registered agents
       parameters:
         - name: connection
           in: query
@@ -339,7 +339,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Resultado de búsqueda
+          description: Search result
           content:
             application/json:
               schema:
@@ -354,22 +354,22 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Enviar una tarea a un agente
+      summary: Send a task to an agent
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Payload de la tarea (formato específico del skill/agente)
+              description: Payload of the task (the format depends on the skill/agent)
       responses:
         '202':
-          description: Tarea aceptada
+          description: Task accepted
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '404':
-          description: Agente no registrado
+          description: Agent not registered
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -386,31 +386,31 @@ paths:
         schema: { type: string }
     get:
       tags: [Tasks]
-      summary: Obtener el estado de una tarea
+      summary: Get the status of a task
       responses:
         '200':
-          description: Tarea
+          description: Task
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     delete:
       tags: [Tasks]
-      summary: Eliminar una tarea
+      summary: Delete a task
       responses:
         '200':
-          description: Eliminada
+          description: Deleted
           content:
             application/json:
               schema:
                 type: object
                 properties: { deleted: { type: boolean } }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -427,15 +427,15 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Cancelar una tarea
+      summary: Cancel a task
       responses:
         '200':
-          description: Tarea cancelada
+          description: Task canceled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '409':
-          description: La tarea ya está en un estado terminal
+          description: The task is already in a terminal status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -452,22 +452,22 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Responder a una tarea en estado input-required
+      summary: Reply to a task in the input-required status
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Payload de respuesta (formato específico del skill/agente)
+              description: Payload of the reply (the format depends on the skill/agent)
       responses:
         '202':
-          description: Respuesta aceptada
+          description: Reply accepted
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '409':
-          description: La tarea no está esperando input
+          description: The task is not waiting for input
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -484,7 +484,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Marcar una tarea como fallida
+      summary: Mark a task as failed
       requestBody:
         content:
           application/json:
@@ -494,12 +494,12 @@ paths:
                 message: { type: string }
       responses:
         '200':
-          description: Tarea marcada como fallida
+          description: Task marked as failed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

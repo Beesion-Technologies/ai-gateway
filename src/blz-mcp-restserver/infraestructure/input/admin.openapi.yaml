@@ -98,12 +98,12 @@ paths:
   /mcp/rest-server/service:
     post:
       tags: [Services]
-      summary: Registrar un servicio REST
+      summary: Register a REST service
       description: |
-        Registra un servicio obteniendo su spec Swagger/OpenAPI y generando
-        herramientas MCP a partir de ella. Las tools quedan disponibles de
-        inmediato vía los endpoints de listado y ejecución (`tools/list`,
-        `tools/call`) del protocolo MCP.
+        Registers a service by fetching its Swagger/OpenAPI spec and generating
+        MCP tools from it. The tools are available immediately through the
+        list and call endpoints (`tools/list`,
+        `tools/call`) of the MCP protocol.
       requestBody:
         required: true
         content:
@@ -112,21 +112,21 @@ paths:
               $ref: '#/components/schemas/ServiceConfig'
       responses:
         '201':
-          description: Servicio registrado — herramientas generadas
+          description: Service registered — tools generated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RefreshResult' }
         '500':
-          description: Error al obtener/parsear el spec
+          description: The spec could not be fetched or parsed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     get:
       tags: [Services]
-      summary: Buscar servicios registrados
+      summary: Search the registered services
       description: |
-        Búsqueda paginada por offset. Soporta coincidencia parcial
-        case-insensitive sobre `name`/`description`, y filtro por `tags`.
+        Search paginated by offset. Supports partial,
+        case-insensitive matches on `name`/`description`, and filtering by `tags`.
       parameters:
         - name: name
           in: query
@@ -137,7 +137,7 @@ paths:
         - name: tags
           in: query
           schema: { type: string }
-          description: Lista separada por comas
+          description: Comma-separated list
         - name: limit
           in: query
           schema: { type: integer, default: 20 }
@@ -149,7 +149,7 @@ paths:
           schema: { type: string, enum: [simple] }
       responses:
         '200':
-          description: Resultado de búsqueda
+          description: Search result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SearchResult' }
@@ -162,26 +162,26 @@ paths:
         schema: { type: string }
     get:
       tags: [Services]
-      summary: Obtener un servicio por nombre
-      description: Devuelve la configuración del servicio registrado.
+      summary: Get a service by name
+      description: Returns the configuration of the registered service.
       responses:
         '200':
-          description: Servicio
+          description: Service
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ServiceDocument' }
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     delete:
       tags: [Services]
-      summary: Eliminar un servicio
-      description: Elimina el servicio y todas sus tools asociadas.
+      summary: Delete a service
+      description: Deletes the service and all its tools.
       responses:
         '200':
-          description: Eliminado
+          description: Deleted
           content:
             application/json:
               schema:
@@ -196,18 +196,18 @@ paths:
         schema: { type: string }
     post:
       tags: [Services]
-      summary: Refrescar las tools de un servicio
+      summary: Refresh the tools of a service
       description: |
-        Recompila los transformers y regenera las tools a partir del spec
-        Swagger/OpenAPI ya persistido para este servicio.
+        Recompiles the transformers and regenerates the tools from the
+        Swagger/OpenAPI spec already stored for this service.
       responses:
         '200':
-          description: Tools regeneradas
+          description: Tools regenerated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RefreshResult' }
         '404':
-          description: Servicio no encontrado
+          description: Service not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -215,11 +215,11 @@ paths:
   /mcp/rest-server/tool:
     get:
       tags: [Tools]
-      summary: Buscar tools MCP (uso admin/UI)
+      summary: Search MCP tools (for the admin/UI)
       description: |
-        Búsqueda paginada por offset. Soporta coincidencia parcial
+        Search paginated by offset. Supports partial,
         case-insensitive sobre `name`/`description`, match exacto sobre
-        `groupName`, y filtro por `tags`/`enabled`.
+        `groupName`, and filtering by `tags`/`enabled`.
       parameters:
         - name: groupName
           in: query
@@ -233,7 +233,7 @@ paths:
         - name: tags
           in: query
           schema: { type: string }
-          description: Lista separada por comas
+          description: Comma-separated list
         - name: enabled
           in: query
           schema: { type: boolean }
@@ -248,13 +248,13 @@ paths:
           schema: { type: string, enum: [simple] }
       responses:
         '200':
-          description: Resultado de búsqueda
+          description: Search result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SearchResult' }
     post:
       tags: [Tools]
-      summary: Actualizar una tool MCP existente
+      summary: Update an existing MCP tool
       requestBody:
         required: true
         content:
@@ -262,7 +262,7 @@ paths:
             schema: { $ref: '#/components/schemas/Tool' }
       responses:
         '200':
-          description: Guardada
+          description: Saved
           content:
             application/json:
               schema:
@@ -277,7 +277,7 @@ paths:
         schema: { type: string }
     get:
       tags: [Tools]
-      summary: Obtener una tool por nombre
+      summary: Get a tool by name
       responses:
         '200':
           description: Tool
@@ -285,7 +285,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Tool' }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -293,10 +293,10 @@ paths:
   /status:
     get:
       tags: [Utilidades]
-      summary: Estado del servidor MCP
+      summary: Status of the MCP server
       responses:
         '200':
-          description: Estado actual
+          description: Current status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GatewayStatus' }

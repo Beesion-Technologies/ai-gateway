@@ -4,13 +4,13 @@ info:
   title: McpServer WebSocket API
   version: 1.0.0
   description: |
-    Transporte **WebSocket** expuesto por **McpServerWebSocketAdapter** para
-    `McpRestServer`. Implementa el protocolo **MCP JSON-RPC 2.0** completo sobre un
-    único canal `{base}/mcp`. Los mensajes sin `id` (notificaciones) no reciben respuesta.
+    **WebSocket** transport exposed by **McpServerWebSocketAdapter** for
+    `McpRestServer`. It implements the complete **MCP JSON-RPC 2.0** protocol on a
+    single channel, `{base}/mcp`. Messages without an `id` (notifications) get no response.
 
-    ### Autenticación (Auth A)
-    Validada durante el handshake de upgrade HTTP, vía la opción `auth` del constructor
-    (`bearer` / `basic` / `apikey`). Conexión rechazada con `401` antes del upgrade.
+    ### Authentication (Auth A)
+    Checked during the HTTP upgrade handshake, with the `auth` option of the constructor
+    (`bearer` / `basic` / `apikey`). The connection is rejected with `401` before the upgrade.
 
 servers:
   current:
@@ -37,23 +37,23 @@ channels:
   mcpRpc:
     address: /mcp
     description: |
-      ### Métodos soportados
+      ### Supported methods
 
-      | Método | Descripción |
+      | Method | Description |
       |--------|-------------|
-      | `initialize` | Handshake inicial — devuelve capabilities y serverInfo |
+      | `initialize` | Initial handshake — returns capabilities and serverInfo |
       | `ping` | Keep-alive |
-      | `tools/list` | Lista las herramientas expuestas |
-      | `tools/call` | Ejecuta una herramienta |
-      | `resources/list` | Lista los recursos expuestos |
-      | `resources/templates/list` | Lista plantillas de recursos |
-      | `resources/read` | Lee un recurso por URI |
-      | `resources/subscribe` | Se suscribe a cambios de un recurso |
-      | `resources/unsubscribe` | Cancela una suscripción |
-      | `prompts/list` | Lista los prompts expuestos |
-      | `prompts/get` | Obtiene/ejecuta un prompt |
-      | `logging/setLevel` | Configura el nivel de logging |
-      | `completion/complete` | Solicita autocompletado |
+      | `tools/list` | Lists the exposed tools |
+      | `tools/call` | Calls a tool |
+      | `resources/list` | Lists the exposed resources |
+      | `resources/templates/list` | Lists the resource templates |
+      | `resources/read` | Reads a resource by URI |
+      | `resources/subscribe` | Subscribes to the changes of a resource |
+      | `resources/unsubscribe` | Cancels a subscription |
+      | `prompts/list` | Lists the exposed prompts |
+      | `prompts/get` | Gets/runs a prompt |
+      | `logging/setLevel` | Sets the logging level |
+      | `completion/complete` | Requests a completion |
     messages:
       request:
         $ref: '#/components/messages/JsonRpcRequest'
@@ -65,25 +65,25 @@ operations:
     action: send
     channel:
       $ref: '#/channels/mcpRpc'
-    summary: Cliente envía un mensaje JSON-RPC 2.0 (protocolo MCP)
+    summary: The client sends a JSON-RPC 2.0 message (MCP protocol)
     messages:
       - $ref: '#/channels/mcpRpc/messages/request'
   receiveRpcResponse:
     action: receive
     channel:
       $ref: '#/channels/mcpRpc'
-    summary: Servidor responde de forma asíncrona (correlacionada por id); sin respuesta si el mensaje era una notificación
+    summary: The server replies asynchronously (correlated by id); no response if the message was a notification
     messages:
       - $ref: '#/channels/mcpRpc/messages/response'
 
 components:
   messages:
     JsonRpcRequest:
-      summary: Mensaje JSON-RPC 2.0 (protocolo MCP)
+      summary: JSON-RPC 2.0 message (MCP protocol)
       payload:
         $ref: '#/components/schemas/JsonRpcRequest'
     JsonRpcResponse:
-      summary: Respuesta JSON-RPC 2.0
+      summary: JSON-RPC 2.0 response
       payload:
         $ref: '#/components/schemas/JsonRpcResponse'
 
@@ -99,7 +99,7 @@ components:
           oneOf:
             - type: string
             - type: integer
-          description: Ausente/null para notificaciones (sin respuesta)
+          description: Missing/null for notifications (no response)
         method:
           type: string
         params:
@@ -124,7 +124,7 @@ components:
             - type: string
             - type: integer
         result:
-          description: Presente en caso de éxito
+          description: Present on success
         error:
           type: object
           properties:

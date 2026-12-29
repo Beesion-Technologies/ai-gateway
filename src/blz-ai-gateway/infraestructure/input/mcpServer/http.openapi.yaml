@@ -2,14 +2,14 @@ openapi: 3.0.3
 info:
   title: McpServer REST API
   description: |
-    Transporte HTTP/REST **stateless** expuesto por **McpServerHttpAdapter** para
-    `McpRestServer` (bridge OpenAPI/Swagger → MCP). Cada request es independiente:
-    no se mantiene ninguna conexión persistente. Implementa el protocolo
-    **MCP JSON-RPC 2.0** completo sobre un único endpoint `POST {base}/mcp`.
+    **Stateless** HTTP/REST transport exposed by **McpServerHttpAdapter** for
+    `McpRestServer` (OpenAPI/Swagger → MCP bridge). Every request is independent:
+    no persistent connection is kept. It implements the complete
+    **MCP JSON-RPC 2.0** protocol on a single endpoint, `POST {base}/mcp`.
 
-    ### Autenticación (Auth A)
-    Configurable vía la opción `auth` del constructor (`bearer` / `basic` / `apikey`).
-    Si no se configura, el servidor queda abierto.
+    ### Authentication (Auth A)
+    Set with the `auth` option of the constructor (`bearer` / `basic` / `apikey`).
+    Without it, the server is open.
   version: 1.0.0
 
 servers:
@@ -46,7 +46,7 @@ components:
             - type: integer
         method:
           type: string
-          description: Método MCP (ver tabla)
+          description: MCP method (see the table)
         params:
           type: object
       example:
@@ -87,28 +87,28 @@ paths:
   /mcp:
     post:
       tags: [MCP JSON-RPC]
-      summary: Enviar un mensaje JSON-RPC 2.0 (protocolo MCP)
+      summary: Send a JSON-RPC 2.0 message (MCP protocol)
       description: |
-        Endpoint único que implementa el protocolo MCP sobre JSON-RPC 2.0.
-        Los mensajes sin `id` (notificaciones) se reconocen con `204 No Content`.
+        Single endpoint that implements the MCP protocol over JSON-RPC 2.0.
+        Messages without an `id` (notifications) are acknowledged with `204 No Content`.
 
-        ### Métodos soportados
+        ### Supported methods
 
-        | Método | Descripción |
+        | Method | Description |
         |--------|-------------|
-        | `initialize` | Handshake inicial — devuelve capabilities y serverInfo |
+        | `initialize` | Initial handshake — returns capabilities and serverInfo |
         | `ping` | Keep-alive |
-        | `tools/list` | Lista las herramientas expuestas |
-        | `tools/call` | Ejecuta una herramienta |
-        | `resources/list` | Lista los recursos expuestos |
-        | `resources/templates/list` | Lista plantillas de recursos |
-        | `resources/read` | Lee un recurso por URI |
-        | `resources/subscribe` | Se suscribe a cambios de un recurso |
-        | `resources/unsubscribe` | Cancela una suscripción |
-        | `prompts/list` | Lista los prompts expuestos |
-        | `prompts/get` | Obtiene/ejecuta un prompt |
-        | `logging/setLevel` | Configura el nivel de logging |
-        | `completion/complete` | Solicita autocompletado |
+        | `tools/list` | Lists the exposed tools |
+        | `tools/call` | Calls a tool |
+        | `resources/list` | Lists the exposed resources |
+        | `resources/templates/list` | Lists the resource templates |
+        | `resources/read` | Reads a resource by URI |
+        | `resources/subscribe` | Subscribes to the changes of a resource |
+        | `resources/unsubscribe` | Cancels a subscription |
+        | `prompts/list` | Lists the exposed prompts |
+        | `prompts/get` | Gets/runs a prompt |
+        | `logging/setLevel` | Sets the logging level |
+        | `completion/complete` | Requests a completion |
       security:
         - bearerAuth: []
       requestBody:
@@ -119,21 +119,21 @@ paths:
               $ref: '#/components/schemas/JsonRpcRequest'
             examples:
               initialize:
-                summary: Handshake inicial
+                summary: Initial handshake
                 value:
                   jsonrpc: '2.0'
                   id: 1
                   method: initialize
                   params: {}
               tools_list:
-                summary: Listar herramientas
+                summary: List the tools
                 value:
                   jsonrpc: '2.0'
                   id: 2
                   method: tools/list
                   params: {}
               tools_call:
-                summary: Ejecutar una herramienta
+                summary: Call a tool
                 value:
                   jsonrpc: '2.0'
                   id: 3
@@ -144,15 +144,15 @@ paths:
                       city: Madrid
       responses:
         '200':
-          description: Respuesta JSON-RPC (éxito o error de protocolo)
+          description: JSON-RPC response (success or protocol error)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JsonRpcResponse'
         '204':
-          description: Notificación aceptada (sin id, sin cuerpo de respuesta)
+          description: Notification accepted (no id, no response body)
         '401':
-          description: No autorizado
+          description: Unauthorized
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -160,10 +160,10 @@ paths:
   /status:
     get:
       tags: [Utilidades]
-      summary: Estado del servidor MCP
+      summary: Status of the MCP server
       responses:
         '200':
-          description: Estado actual
+          description: Current status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GatewayStatus' }

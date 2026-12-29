@@ -6,14 +6,14 @@ info:
     (used by `blz-agent-server`). Each request is independent — no persistent
     connection is maintained.
 
-    ### Autenticación (Auth A)
-    Configurable vía la opción `auth` del constructor:
+    ### Authentication (Auth A)
+    Set with the `auth` option of the constructor:
     - `{ type: 'bearer', token }`
     - `{ type: 'basic', username, password }`
     - `{ type: 'apikey', header, value }`
 
-    Si no se configura `auth`, el servidor queda abierto. Cuando está configurado,
-    toda request inválida responde `401`.
+    Without `auth`, the server is open. When it is set,
+    every invalid request gets a `401`.
   version: 1.0.0
 
 servers:
@@ -42,7 +42,7 @@ components:
 
     AgentDefinition:
       type: object
-      description: Definición completa de un agente (nombre, skills, modelo, pipeline, etc.)
+      description: Complete definition of an agent (name, skills, model, pipeline, etc.)
       properties:
         name:
           type: string
@@ -76,7 +76,7 @@ components:
 
     Trace:
       type: object
-      description: Lista de eventos de traza para una tarea
+      description: List of trace events of a task
       properties:
         taskId:
           type: string
@@ -104,7 +104,7 @@ paths:
   /agents/load:
     post:
       tags: [Agents]
-      summary: Cargar/guardar la definición de un agente
+      summary: Load/save the definition of an agent
       requestBody:
         required: true
         content:
@@ -113,7 +113,7 @@ paths:
               $ref: '#/components/schemas/AgentDefinition'
       responses:
         '200':
-          description: Agente guardado
+          description: Agent saved
           content:
             application/json:
               schema:
@@ -127,26 +127,26 @@ paths:
         schema: { type: string }
     get:
       tags: [Agents]
-      summary: Obtener la definición de un agente
+      summary: Get the definition of an agent
       responses:
         '200':
-          description: Definición del agente
+          description: Definition of the agent
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AgentDefinition' }
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     delete:
       tags: [Agents]
-      summary: Eliminar un agente
+      summary: Delete an agent
       responses:
         '204':
-          description: Eliminado
+          description: Deleted
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -154,11 +154,11 @@ paths:
   /agent-cards:
     get:
       tags: [Discovery]
-      summary: Catálogo de Agent Cards de este servidor (para registros de agentes)
+      summary: Catalog of the Agent Cards of this server (for agent registries)
       description: >
-        No es una operación A2A: A2A publica una card por agente y deja el catálogo a los
-        "curated registries". El AiGateway (registro) lo lee en
-        POST /a2a/connections/{name}/refresh; el servidor además publica sus cambios.
+        This is not an A2A operation: A2A publishes one card per agent and leaves the catalog to
+        the "curated registries". The AiGateway (the registry) reads it in
+        POST /a2a/connections/{name}/refresh; the server also publishes its changes.
       parameters:
         - name: limit
           in: query
@@ -168,7 +168,7 @@ paths:
           schema: { type: integer, default: 0, minimum: 0 }
       responses:
         '200':
-          description: Página del catálogo
+          description: Page of the catalog
           content:
             application/json:
               schema:
@@ -189,7 +189,7 @@ paths:
         schema: { type: string }
     get:
       tags: [Discovery]
-      summary: Agent Card (descubrimiento A2A 1.0)
+      summary: Agent Card (A2A 1.0 discovery)
       responses:
         '200':
           description: Agent card
@@ -197,7 +197,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AgentCard' }
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -210,7 +210,7 @@ paths:
         schema: { type: string }
     get:
       tags: [Discovery]
-      summary: Agent Card (ruta anterior a A2A 1.0, alias de agent-card.json)
+      summary: Agent Card (path from before A2A 1.0, alias of agent-card.json)
       responses:
         '200':
           description: Agent card
@@ -218,7 +218,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AgentCard' }
         '404':
-          description: No encontrado
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -231,7 +231,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Discovery]
-      summary: Ejecutar el flujo de bienvenida de una skill
+      summary: Run the welcome flow of a skill
       requestBody:
         content:
           application/json:
@@ -242,7 +242,7 @@ paths:
                 data: { type: object }
       responses:
         '200':
-          description: Resultado del welcome
+          description: Result of the welcome flow
           content:
             application/json:
               schema:
@@ -251,17 +251,17 @@ paths:
   /tasks/send:
     post:
       tags: [Tasks]
-      summary: Enviar una tarea a este agente
+      summary: Send a task to this agent
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Payload de la tarea (formato específico del skill)
+              description: Payload of the task (the format depends on the skill)
       responses:
         '202':
-          description: Tarea aceptada
+          description: Task accepted
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
@@ -274,26 +274,26 @@ paths:
         schema: { type: string }
     get:
       tags: [Tasks]
-      summary: Obtener el estado de una tarea
+      summary: Get the status of a task
       responses:
         '200':
-          description: Tarea
+          description: Task
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     delete:
       tags: [Tasks]
-      summary: Eliminar una tarea
+      summary: Delete a task
       responses:
         '204':
-          description: Eliminada
+          description: Deleted
         '404':
-          description: No encontrada
+          description: Not found
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -306,7 +306,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Forzar el estado failed de una tarea
+      summary: Force the failed status of a task
       requestBody:
         content:
           application/json:
@@ -316,12 +316,12 @@ paths:
                 message: { type: string }
       responses:
         '200':
-          description: Tarea marcada como fallida
+          description: Task marked as failed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '409':
-          description: La tarea ya está en un estado terminal
+          description: The task is already in a terminal status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -334,15 +334,15 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Cancelar una tarea
+      summary: Cancel a task
       responses:
         '200':
-          description: Tarea cancelada
+          description: Task canceled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '409':
-          description: La tarea ya está en un estado terminal
+          description: The task is already in a terminal status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -355,7 +355,7 @@ paths:
         schema: { type: string }
     post:
       tags: [Tasks]
-      summary: Responder a una tarea en estado input-required
+      summary: Reply to a task in the input-required status
       requestBody:
         required: true
         content:
@@ -364,12 +364,12 @@ paths:
               type: object
       responses:
         '202':
-          description: Respuesta aceptada
+          description: Reply accepted
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '409':
-          description: La tarea no está esperando input
+          description: The task is not waiting for input
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -382,27 +382,27 @@ paths:
         schema: { type: string }
     get:
       tags: [Trace]
-      summary: Obtener la traza de ejecución de una tarea
+      summary: Get the execution trace of a task
       responses:
         '200':
-          description: Traza
+          description: Trace
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Trace' }
     delete:
       tags: [Trace]
-      summary: Eliminar la traza de una tarea
+      summary: Delete the trace of a task
       responses:
         '204':
-          description: Eliminada
+          description: Deleted
 
   /status:
     get:
       tags: [Utilidades]
-      summary: Estado del agent server
+      summary: Status of the agent server
       responses:
         '200':
-          description: Estado actual
+          description: Current status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GatewayStatus' }

@@ -2,24 +2,24 @@ openapi: 3.0.3
 info:
   title: McpServer SSE API
   description: |
-    Transporte HTTP + SSE expuesto por **McpServerHttpSseAdapter** para `McpRestServer`,
-    implementado con el transporte oficial `SSEServerTransport` del
+    HTTP + SSE transport exposed by **McpServerHttpSseAdapter** for `McpRestServer`,
+    implemented with the official `SSEServerTransport` transport of
     `@modelcontextprotocol/sdk`.
 
-    ### Flujo de uso
-    1. El cliente abre `GET {base}/mcp` → recibe un canal SSE persistente y un `sessionId`
-       (el SDK lo entrega como parte del primer evento `endpoint`).
-    2. El cliente hace `POST {base}/mcp?sessionId=<id>` con mensajes **JSON-RPC 2.0** (protocolo MCP estándar).
-    3. Las respuestas llegan como eventos SSE por el canal abierto en el paso 1.
+    ### Usage flow
+    1. The client opens `GET {base}/mcp` → it gets a persistent SSE channel and a `sessionId`
+       (the SDK sends it in the first `endpoint` event).
+    2. The client calls `POST {base}/mcp?sessionId=<id>` with **JSON-RPC 2.0** messages (standard MCP protocol).
+    3. The responses arrive as SSE events on the channel opened in step 1.
 
-    ### Autenticación (Auth A)
-    Configurable vía la opción `auth` del constructor (`bearer` / `basic` / `apikey`).
-    Si no se configura, el servidor queda abierto.
+    ### Authentication (Auth A)
+    Set with the `auth` option of the constructor (`bearer` / `basic` / `apikey`).
+    Without it, the server is open.
 
-    En el AI Gateway se define en `transports.mcpSse.authentication` y cada llamada se
-    ejecuta con la identidad autenticada: solo se listan y ejecutan las tools que permiten
-    sus roles y los scopes de su API key. Una sesión SSE solo acepta mensajes del usuario
-    que la abrió (403).
+    In the AI Gateway it is set in `transports.mcpSse.authentication`, and every call
+    runs with the authenticated identity: only the tools allowed by its roles and the
+    scopes of its API key are listed and called. An SSE session only accepts messages from
+    the user who opened it (403).
   version: 1.0.0
 
 servers:
@@ -80,14 +80,14 @@ paths:
   /mcp:
     get:
       tags: [SSE Channel]
-      summary: Abrir el canal SSE (protocolo MCP)
+      summary: Open the SSE channel (MCP protocol)
       description: |
-        Abre un canal **Server-Sent Events** persistente usando el `SSEServerTransport`
-        del SDK oficial de MCP. El servidor asigna un `sessionId` y lo entrega en el
-        evento `endpoint` inicial (`{base}/mcp?sessionId=<id>`).
+        Opens a persistent **Server-Sent Events** channel with the `SSEServerTransport`
+        of the official MCP SDK. The server assigns a `sessionId` and sends it in the
+        initial `endpoint` event (`{base}/mcp?sessionId=<id>`).
 
-        Mientras el canal esté abierto, el servidor expone dinámicamente los métodos
-        MCP estándar: `tools/list`, `tools/call`, `resources/list`, `resources/read`,
+        While the channel is open, the server dynamically exposes the standard MCP
+        methods: `tools/list`, `tools/call`, `resources/list`, `resources/read`,
         `resources/subscribe`, `resources/unsubscribe`, `resources/templates/list`,
         `prompts/list`, `prompts/get`, `completion/complete`.
       security:
@@ -96,21 +96,21 @@ paths:
         - apiKeyAuth: []
       responses:
         '200':
-          description: Canal SSE abierto
+          description: SSE channel opened
           content:
             text/event-stream:
               schema: { type: string }
         '401':
-          description: No autorizado
+          description: Unauthorized
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     post:
       tags: [JSON-RPC]
-      summary: Enviar un mensaje JSON-RPC 2.0 sobre la sesión SSE
+      summary: Send a JSON-RPC 2.0 message on the SSE session
       description: |
-        El SDK anexa `?sessionId=<uuid>` automáticamente. Si se omite, el servidor
-        usa la última sesión SSE abierta (solo por compatibilidad con clientes legacy).
+        The SDK appends `?sessionId=<uuid>` automatically. If it is missing, the server
+        uses the last SSE session opened (only for compatibility with legacy clients).
       security:
         - bearerAuth: []
         - basicAuth: []
@@ -128,19 +128,19 @@ paths:
               $ref: '#/components/schemas/JsonRpcRequest'
       responses:
         '202':
-          description: Mensaje aceptado — la respuesta llega por el canal SSE
+          description: Message accepted — the response arrives on the SSE channel
         '400':
-          description: No hay sesión SSE activa
+          description: There is no active SSE session
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401':
-          description: No autorizado
+          description: Unauthorized
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '403':
-          description: La sesión SSE la abrió otro usuario
+          description: The SSE session was opened by another user
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -148,10 +148,10 @@ paths:
   /status:
     get:
       tags: [Utilidades]
-      summary: Estado del servidor MCP
+      summary: Status of the MCP server
       responses:
         '200':
-          description: Estado actual
+          description: Current status
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GatewayStatus' }
