@@ -85,7 +85,7 @@ module.exports = class McpEntityRepository {
   }
 
   async save(item) {
-    const { _id, ...itemToSet } = item;  // excluye _id del $set
+    const { _id, ...itemToSet } = item;  // leaves _id out of $set
     await BlzMongodb.mongodbUpdateOne(
       this._connection, this._collection,
       { name: item.name },
@@ -105,7 +105,7 @@ module.exports = class McpEntityRepository {
   async saveMany(items = []) {
     if (!items.length) return;
     const ops = items.map(item => {
-      const { _id, ...itemToSet } = item;  // excluye _id del $set
+      const { _id, ...itemToSet } = item;  // leaves _id out of $set
       return {
         updateOne: {
           filter: { name: item.name },

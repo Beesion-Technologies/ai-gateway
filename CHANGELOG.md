@@ -16,6 +16,9 @@ First public release, based on `@beesion/ai` 1.6.0.
 
 ### Changed
 
+- The messages that were in Spanish are now in English: requests and responses blocked by the data protection, the results
+  of its test cases and those of the tool transformations, and the reasons of a suggested version. The error codes are the
+  same: check `code`, not the text.
 - The license is now Apache-2.0.
 - Test files are no longer part of the package.
 - Updated to versions without known vulnerabilities: `@azure/msal-node` 7 and OpenTelemetry (SDK 3). The telemetry has

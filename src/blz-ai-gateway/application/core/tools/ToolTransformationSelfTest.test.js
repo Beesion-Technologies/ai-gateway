@@ -86,7 +86,7 @@ describe('ToolTransformationSelfTest.run', () => {
 
     test('args expected but rejected: the failure says why', async () => {
         const r = await run([{ name: 'x', tool: 'debts__list', args: { otra: 1 }, expect: { argsContains: { app: 'BEE' } } }]);
-        expect(r.results[0].failures[0]).toContain('Los argumentos se rechazaron');
+        expect(r.results[0].failures[0]).toContain('The arguments were rejected');
     });
 
     test('an MCP result is taken as it is', async () => {
@@ -106,6 +106,6 @@ describe('ToolTransformationSelfTest.run', () => {
     test('a mapping that fails at runtime is a failure, not a crash', async () => {
         const broken = new ToolTransformationRuntime({ tools: { debts__list: { responseMapping: '$error("boom")' } } });
         const r = await ToolTransformationSelfTest.run(broken, [{ name: 'x', tool: 'debts__list', result: { a: 1 }, expect: { resultContains: { a: 1 } } }], { tools: [tool] });
-        expect(r.results[0]).toMatchObject({ passed: false, failures: [expect.stringContaining('Error al ejecutar la prueba')] });
+        expect(r.results[0]).toMatchObject({ passed: false, failures: [expect.stringContaining('Error running the test')] });
     });
 });

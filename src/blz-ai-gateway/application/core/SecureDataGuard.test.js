@@ -90,7 +90,7 @@ describe('SecureDataGuard', () => {
         expect(err.httpStatus).toBe(400);
         expect(err.toResponseBody()).toEqual({
             error: 'SecurityPolicyViolation',
-            message: 'La solicitud fue bloqueada por contener información altamente sensible (CREDIT_CARD)',
+            message: 'The request was blocked because it contains highly sensitive information (CREDIT_CARD)',
             code: 'SENSITIVE_DATA_POLICY_VIOLATION',
             entities: ['CREDIT_CARD'],
         });

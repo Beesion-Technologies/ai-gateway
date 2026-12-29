@@ -21,11 +21,11 @@ const change = (fn) => { const next = clone(base); fn(next.tools.debts__list, ne
 
 describe('ToolTransformationDiff.suggestBump', () => {
     test('first version → major', () => {
-        expect(ToolTransformationDiff.suggestBump(null, base)).toEqual({ bump: 'major', reasons: ['primera versión'] });
+        expect(ToolTransformationDiff.suggestBump(null, base)).toEqual({ bump: 'major', reasons: ['first version'] });
     });
 
     test('no change → patch', () => {
-        expect(ToolTransformationDiff.suggestBump(base, clone(base))).toEqual({ bump: 'patch', reasons: ['sin cambios'] });
+        expect(ToolTransformationDiff.suggestBump(base, clone(base))).toEqual({ bump: 'patch', reasons: ['no changes'] });
     });
 
     test('texts only (descriptions, error messages) → patch', () => {
@@ -51,6 +51,6 @@ describe('ToolTransformationDiff.suggestBump', () => {
     test('the biggest change wins, and every reason is listed', () => {
         const r = change((e, tools) => { e.rename = 'x'; e.description = 'y'; tools.other = {}; });
         expect(r.bump).toBe('major');
-        expect(r.reasons).toEqual(['debts__list: cambia rename', 'other: se transforma']);
+        expect(r.reasons).toEqual(['debts__list: changes rename', 'other: now transformed']);
     });
 });

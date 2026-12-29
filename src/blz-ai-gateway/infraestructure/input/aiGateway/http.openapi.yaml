@@ -406,7 +406,7 @@ components:
       description: Secure Data block. Names only entity TYPES, never the detected value.
       properties:
         error:    { type: string, example: SecurityPolicyViolation }
-        message:  { type: string, example: 'La solicitud fue bloqueada por contener información altamente sensible (CREDIT_CARD)' }
+        message:  { type: string, example: 'The request was blocked because it contains highly sensitive information (CREDIT_CARD)' }
         code:     { type: string, enum: [SENSITIVE_DATA_POLICY_VIOLATION, SENSITIVE_DATA_OUTPUT_VIOLATION] }
         entities: { type: array, items: { type: string }, example: [CREDIT_CARD] }
     OkResponse:

@@ -120,7 +120,7 @@ module.exports = class ToolTransformationSelfTest {
                 outcome = await ToolTransformationSelfTest._exercise(runtime, tool, test);
                 failures = ToolTransformationSelfTest.check(test.expect ?? {}, outcome);
             } catch (err) {
-                failures = [`Error al ejecutar la prueba: ${err.message}`];
+                failures = [`Error running the test: ${err.message}`];
             }
             results.push({
                 id: test.id ?? null,
@@ -172,27 +172,27 @@ module.exports = class ToolTransformationSelfTest {
         const failures = [];
         if (expect.visibleName !== undefined && r.visibleName !== expect.visibleName) {
             failures.push(expect.visibleName === null
-                ? `Se esperaba que el tool quedara oculto y se ve como "${r.visibleName}"`
-                : `Se esperaba que el tool se viera como "${expect.visibleName}" y ${r.visibleName === null ? 'queda oculto' : `se ve como "${r.visibleName}"`}`);
+                ? `Expected the tool to be hidden, but it is shown as "${r.visibleName}"`
+                : `Expected the tool to be shown as "${expect.visibleName}", but it is ${r.visibleName === null ? 'hidden' : `shown as "${r.visibleName}"`}`);
         }
         if (expect.argsRejected !== undefined && Boolean(r.argsError) !== expect.argsRejected) {
             failures.push(expect.argsRejected
-                ? `Se esperaba que los argumentos se rechazaran y se aceptaron (${show(r.args)})`
-                : `Se esperaba que los argumentos se aceptaran y se rechazaron: ${r.argsError}`);
+                ? `Expected the arguments to be rejected, but they were accepted (${show(r.args)})`
+                : `Expected the arguments to be accepted, but they were rejected: ${r.argsError}`);
         }
         const wantsArgs = expect.args !== undefined || expect.argsContains !== undefined;
         if (wantsArgs && r.argsError) {
-            failures.push(`Los argumentos se rechazaron: ${r.argsError}`);
+            failures.push(`The arguments were rejected: ${r.argsError}`);
         } else {
-            if (expect.args !== undefined && !equal(r.args, expect.args)) failures.push(`Argumentos originales: se esperaba ${show(expect.args)} y fue ${show(r.args)}`);
-            if (expect.argsContains !== undefined && !contains(r.args, expect.argsContains)) failures.push(`Los argumentos originales deberían incluir ${show(expect.argsContains)} y fueron ${show(r.args)}`);
+            if (expect.args !== undefined && !equal(r.args, expect.args)) failures.push(`Original arguments: expected ${show(expect.args)}, got ${show(r.args)}`);
+            if (expect.argsContains !== undefined && !contains(r.args, expect.argsContains)) failures.push(`The original arguments should include ${show(expect.argsContains)}, got ${show(r.args)}`);
         }
-        if (expect.result !== undefined && !equal(r.result, expect.result)) failures.push(`Respuesta al LLM: se esperaba ${show(expect.result)} y fue ${show(r.result)}`);
-        if (expect.resultContains !== undefined && !contains(r.result, expect.resultContains)) failures.push(`La respuesta al LLM debería incluir ${show(expect.resultContains)} y fue ${show(r.result)}`);
+        if (expect.result !== undefined && !equal(r.result, expect.result)) failures.push(`Response to the LLM: expected ${show(expect.result)}, got ${show(r.result)}`);
+        if (expect.resultContains !== undefined && !contains(r.result, expect.resultContains)) failures.push(`The response to the LLM should include ${show(expect.resultContains)}, got ${show(r.result)}`);
         if (expect.error !== undefined && !equal(r.error, expect.error)) {
-            failures.push(expect.error === null ? `Se esperaba que el error no se mapeara y fue ${show(r.error)}` : `Error mapeado: se esperaba ${show(expect.error)} y fue ${show(r.error)}`);
+            failures.push(expect.error === null ? `Expected the error not to be mapped, got ${show(r.error)}` : `Mapped error: expected ${show(expect.error)}, got ${show(r.error)}`);
         }
-        if (expect.errorContains !== undefined && !contains(r.error, expect.errorContains)) failures.push(`El error mapeado debería incluir ${show(expect.errorContains)} y fue ${show(r.error)}`);
+        if (expect.errorContains !== undefined && !contains(r.error, expect.errorContains)) failures.push(`The mapped error should include ${show(expect.errorContains)}, got ${show(r.error)}`);
         return failures;
     }
 };

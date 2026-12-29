@@ -215,7 +215,7 @@ module.exports = class AiGatewayHttpAdapter {
     this._server = Hapi.server({ port: this._port, host: this._host, ...(this._tls ? { tls: this._tls } : {}), routes: { cors: { additionalHeaders: ['X-Api-Key', 'X-Request-Id', 'X-Gateway-Cache', 'X-Session-Id', 'X-Parent-Session-Id', 'X-Memory-Top-K'], exposedHeaders: ['X-Request-Id', 'X-Gateway-Cache', 'X-Gateway-Model', 'X-Gateway-Provider'] } } });
     // Correlation id per request (X-Request-Id in/out) — must precede every route().
     HapiRequestContext.install(this._server, { transport: 'http' });
-    this._registerAuth();   // ← nuevo
+    this._registerAuth();
     this._registerRoutes();
     await this._server.start();
     log.info(`listening on ${this._server.info.uri}${this._prefix}`);

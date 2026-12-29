@@ -20,8 +20,8 @@ module.exports = class SecurityPolicyViolationError extends Error {
     constructor({ entities = [], direction = 'input' } = {}) {
         const list = [...new Set(entities)];
         const message = direction === 'output'
-            ? `La respuesta del modelo fue descartada por contener información sensible (${list.join(', ')})`
-            : `La solicitud fue bloqueada por contener información altamente sensible (${list.join(', ')})`;
+            ? `The response of the model was discarded because it contains sensitive information (${list.join(', ')})`
+            : `The request was blocked because it contains highly sensitive information (${list.join(', ')})`;
         super(message);
         this.name = 'SecurityPolicyViolation';
         this.entities = list;

@@ -47,7 +47,7 @@ module.exports = class SecureDataSelfTest {
                 preview = await guard.preview({ text: test.text, messages: test.messages, llmResponse: test.llmResponse }, runtime);
                 failures = SecureDataSelfTest.check(test.expect ?? {}, preview);
             } catch (err) {
-                failures = [`Error al ejecutar la prueba: ${err.message}`];
+                failures = [`Error running the test: ${err.message}`];
             }
             results.push({
                 id: test.id ?? null,
@@ -81,30 +81,30 @@ module.exports = class SecureDataSelfTest {
 
         if (expect.blocked !== undefined && Boolean(r.blocked) !== expect.blocked) {
             failures.push(expect.blocked
-                ? `Se esperaba que se bloqueara y no se bloqueó`
-                : `Se esperaba que no se bloqueara y se bloqueó (${(r.entities ?? []).join(', ')})`);
+                ? 'Expected it to be blocked, but it was not'
+                : `Expected it not to be blocked, but it was (${(r.entities ?? []).join(', ')})`);
         }
         for (const e of expect.blockedEntities ?? []) {
-            if (!(r.entities ?? []).includes(e)) failures.push(`Se esperaba un bloqueo por ${e}`);
+            if (!(r.entities ?? []).includes(e)) failures.push(`Expected it to be blocked by ${e}`);
         }
         for (const e of expect.detected ?? []) {
-            if (!detected.has(e)) failures.push(`Se esperaba detectar ${e}`);
+            if (!detected.has(e)) failures.push(`Expected ${e} to be detected`);
         }
         for (const e of expect.notDetected ?? []) {
-            if (detected.has(e)) failures.push(`No se esperaba detectar ${e}`);
+            if (detected.has(e)) failures.push(`Expected ${e} not to be detected`);
         }
 
         const textChecks = [
-            ['lo que recibe el LLM', sent, expect.sentToLlm, expect.sentToLlmContains, expect.sentToLlmNotContains],
-            ['lo que recibe el cliente', toClient, expect.toClient, expect.toClientContains, expect.toClientNotContains],
+            ['what the LLM receives', sent, expect.sentToLlm, expect.sentToLlmContains, expect.sentToLlmNotContains],
+            ['what the client receives', toClient, expect.toClient, expect.toClientContains, expect.toClientNotContains],
         ];
         for (const [label, actual, exact, contains, notContains] of textChecks) {
             const wanted = exact !== undefined || contains?.length || notContains?.length;
             if (!wanted) continue;
-            if (typeof actual !== 'string') { failures.push(`No hay ${label} para comparar (¿la prueba se bloqueó?)`); continue; }
-            if (exact !== undefined && actual !== exact) failures.push(`${label}: se esperaba "${exact}" y fue "${actual}"`);
-            for (const s of contains ?? []) if (!actual.includes(s)) failures.push(`${label} debería contener "${s}"`);
-            for (const s of notContains ?? []) if (actual.includes(s)) failures.push(`${label} no debería contener "${s}"`);
+            if (typeof actual !== 'string') { failures.push(`There is nothing to compare for ${label} (was the test blocked?)`); continue; }
+            if (exact !== undefined && actual !== exact) failures.push(`${label}: expected "${exact}", got "${actual}"`);
+            for (const s of contains ?? []) if (!actual.includes(s)) failures.push(`${label} should contain "${s}"`);
+            for (const s of notContains ?? []) if (actual.includes(s)) failures.push(`${label} should not contain "${s}"`);
         }
         return failures;
     }

@@ -90,6 +90,6 @@ describe('PolicyDiff.suggestBump', () => {
     });
 
     test('first version → major (1.0.0)', () => {
-        expect(PolicyDiff.suggestBump(null, base)).toEqual({ bump: 'major', reasons: ['primera versión'] });
+        expect(PolicyDiff.suggestBump(null, base)).toEqual({ bump: 'major', reasons: ['first version'] });
     });
 });

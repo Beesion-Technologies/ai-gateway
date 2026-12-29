@@ -45,16 +45,16 @@ describe('SecureDataSelfTest', () => {
         ]));
         expect(result).toMatchObject({ status: 'failed', total: 3, passed: 0, failed: 3 });
         const [a, b, c] = result.results;
-        expect(a.failures).toEqual(['Se esperaba que se bloqueara y no se bloqueó']);
-        expect(b.failures).toEqual(expect.arrayContaining(['Se esperaba detectar IBAN', 'lo que recibe el cliente: se esperaba "DNI 12.345.678" y fue "DNI <GOV_ID>"']));
-        expect(c.failures).toEqual(['No hay lo que recibe el LLM para comparar (¿la prueba se bloqueó?)']);
+        expect(a.failures).toEqual(['Expected it to be blocked, but it was not']);
+        expect(b.failures).toEqual(expect.arrayContaining(['Expected IBAN to be detected', 'what the client receives: expected "DNI 12.345.678", got "DNI <GOV_ID>"']));
+        expect(c.failures).toEqual(['There is nothing to compare for what the LLM receives (was the test blocked?)']);
     });
 
     test('a test that throws is a failure, not a crash', async () => {
         const runtime = runtimeWith([{ name: 'filtro caído', text: 'x', expect: {} }]);
         runtime.filterChain = { run: async () => { throw new Error('boom'); } };
         const result = await SecureDataSelfTest.run(runtime);
-        expect(result.results[0]).toMatchObject({ passed: false, failures: ['Error al ejecutar la prueba: boom'] });
+        expect(result.results[0]).toMatchObject({ passed: false, failures: ['Error running the test: boom'] });
     });
 
     test('no tests or protection off → status none', async () => {

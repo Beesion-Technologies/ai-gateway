@@ -283,8 +283,8 @@ module.exports = class McpGateway {
   // ─── 5. Tools ─────────────────────────────────────────────────────────────
 
   /**
-   * Lista tools desde McpRepository (lista persistida/cacheada).
-   * Scoped a una conexión específica.
+   * Lists the tools from McpRepository (stored/cached list).
+   * Scoped to one connection.
    *
    * @param {string} connectionName
    * @param {object} [opts]
@@ -535,7 +535,7 @@ module.exports = class McpGateway {
   // ─── 6. Resources ─────────────────────────────────────────────────────────
 
   /**
-   * Lista resources desde McpRepository (lista persistida/cacheada).
+   * Lists the resources from McpRepository (stored/cached list).
    *
    * @param {string} connectionName
    * @param {object} [opts]
@@ -619,7 +619,7 @@ module.exports = class McpGateway {
   // ─── 7. Prompts ───────────────────────────────────────────────────────────
 
   /**
-   * Lista prompts desde McpRepository (lista persistida/cacheada).
+   * Lists the prompts from McpRepository (stored/cached list).
    *
    * @param {string} connectionName
    * @param {object} [opts]

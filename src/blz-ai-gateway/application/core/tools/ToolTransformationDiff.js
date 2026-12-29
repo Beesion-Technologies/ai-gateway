@@ -71,27 +71,27 @@ module.exports = {
      * @returns {{ bump: 'major'|'minor'|'patch', reasons: string[] }}
      */
     suggestBump(previous, next) {
-        if (!previous) return { bump: 'major', reasons: ['primera versión'] };
+        if (!previous) return { bump: 'major', reasons: ['first version'] };
         const reasons = { major: [], minor: [], patch: [] };
         const before = previous.tools ?? {};
         const after = next?.tools ?? {};
 
         for (const name of Object.keys(before)) {
-            if (!(name in after)) reasons.major.push(`${name}: ya no se transforma`);
+            if (!(name in after)) reasons.major.push(`${name}: no longer transformed`);
         }
         for (const [name, entry] of Object.entries(after)) {
             const old = before[name];
-            if (!old) { reasons.minor.push(`${name}: se transforma`); continue; }
+            if (!old) { reasons.minor.push(`${name}: now transformed`); continue; }
             if (stable(old) === stable(entry)) continue;
             const a = withoutTexts(old), b = withoutTexts(entry);
-            if (stable(a) === stable(b)) { reasons.patch.push(`${name}: textos`); continue; }
-            if (stable(a) === stable(withoutAdditions(b, a))) { reasons.minor.push(`${name}: agrega argumentos opcionales o errores mapeados`); continue; }
+            if (stable(a) === stable(b)) { reasons.patch.push(`${name}: texts`); continue; }
+            if (stable(a) === stable(withoutAdditions(b, a))) { reasons.minor.push(`${name}: adds optional arguments or mapped errors`); continue; }
             reasons.major.push(`${name}: ${this._what(a, b)}`);
         }
 
         const bump = ['major', 'minor', 'patch'].find(k => reasons[k].length) ?? 'patch';
         const all = [...reasons.major, ...reasons.minor, ...reasons.patch];
-        return { bump, reasons: all.length ? all : ['sin cambios'] };
+        return { bump, reasons: all.length ? all : ['no changes'] };
     },
 
     /** Which part of a tool's transformation changed incompatibly (for the reasons list). */
@@ -100,7 +100,7 @@ module.exports = {
         for (const key of ['rename', 'hidden', 'inputSchema', 'requestMapping', 'responseMapping', 'outputSchema', 'errorMapping']) {
             if (stable(a[key]) !== stable(b[key])) parts.push(key);
         }
-        return `cambia ${parts.join(', ')}`;
+        return `changes ${parts.join(', ')}`;
     },
 
     RANK,
