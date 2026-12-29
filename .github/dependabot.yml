@@ -11,6 +11,14 @@ updates:
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
+      # The same for the minor versions of these: 0.x, where a minor version is outside the range, and
+      # @types/node, whose version is fixed because newer ones break the generated types.
+      - dependency-name: '@anthropic-ai/sdk'
+        update-types: ['version-update:semver-minor']
+      - dependency-name: '@google/generative-ai'
+        update-types: ['version-update:semver-minor']
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-minor', 'version-update:semver-patch']
     groups:
       # 0.x packages that have to be updated together, always with a change in package.json
       opentelemetry:
