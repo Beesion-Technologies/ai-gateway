@@ -61,7 +61,7 @@
     "jsonschema": "^1.4.1",
     "kafkajs": "^2.2.4",
     "mammoth": "^1.12.0",
-    "openai": "^6.27.0",
+    "openai": "^7.82.1",
     "pdf-parse-new": "^2.0.0",
     "pino": "^9.7.0",
     "semver": "^7.6.0",
