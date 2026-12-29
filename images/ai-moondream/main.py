@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
 import base64
+import os
 import time
 import uuid
 from typing import List, Literal, Optional, Union
@@ -14,16 +15,22 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 import io
 
 MODEL_ID = "vikhyatk/moondream2"
+# The model runs its own code (trust_remote_code): pinned, so that it only changes after a review.
+MODEL_REVISION = "5d6c926f44e26b07957b0dd315bbedcb4c17a5fe"
+# float32 needs about 8 GB of memory. bfloat16 needs half, but is slow on CPUs without support for it.
+MODEL_DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
+MODEL_DTYPE = MODEL_DTYPES[os.environ.get("MODEL_DTYPE", "float32")]
 
 app = FastAPI()
 
 print(f"Downloading/loading {MODEL_ID}...")
 model = AutoModelForCausalLM.from_pretrained(
     MODEL_ID,
+    revision=MODEL_REVISION,
     trust_remote_code=True,
-    torch_dtype=torch.float32,
+    dtype=MODEL_DTYPE,
 ).to("cpu")
-tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, trust_remote_code=True)
 model.eval()
 print("Model loaded.")
 

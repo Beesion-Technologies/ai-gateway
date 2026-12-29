@@ -4,7 +4,11 @@ Serves [`vikhyatk/moondream2`](https://huggingface.co/vikhyatk/moondream2) with 
 Moondream adapter of the gateway. Images are sent as `data:` URIs, not as remote URLs.
 
 The model (about 4 GB) is downloaded on first startup. Mount a volume at `/root/.cache/huggingface` to keep it. It runs on
-CPU.
+CPU and needs about 8 GB of memory. With `MODEL_DTYPE=bfloat16` it needs about half, but it is slow on CPUs without support
+for that format.
+
+The model comes with its own code, which this server runs. `MODEL_REVISION` in `main.py` pins its version: review the code
+of the new version before changing it.
 
 ## Run
 

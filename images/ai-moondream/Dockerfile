@@ -1,12 +1,8 @@
 # Copyright The Beesion AI Gateway Authors
 # SPDX-License-Identifier: Apache-2.0
-FROM python:3.10-slim
+FROM python:3.13-slim
 
 WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 # CPU-only torch wheel — the default index pulls the CUDA build, which is
