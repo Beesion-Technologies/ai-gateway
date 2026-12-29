@@ -4,9 +4,20 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Only the lockfile changes when the new version is already allowed by package.json. A change in
+    # package.json also needs "npm run images:lock", which Dependabot cannot run.
+    versioning-strategy: increase-if-necessary
+    # Major versions are updated by hand: they need changes in the code or in the images.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
     groups:
+      # 0.x packages that have to be updated together, always with a change in package.json
+      opentelemetry:
+        patterns: ['@opentelemetry/*']
       minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns: ['@opentelemetry/*']
   - package-ecosystem: github-actions
     directory: /
     schedule:

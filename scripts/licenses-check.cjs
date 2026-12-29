@@ -14,6 +14,7 @@ const ALLOWED = new Set(['Apache-2.0', 'MIT', 'MIT-0', 'ISC', 'BSD-2-Clause', 'B
 
 // Reviewed by hand. `declared` is what the lock says: if it changes, the package has to be reviewed again.
 const REVIEWED = {
+  argparse: { declared: 'PSF-2.0', license: 'PSF-2.0', reason: 'permissive: the PSF section of Python-2.0, which is allowed' },
   duck: { declared: 'BSD', license: 'BSD-2-Clause', reason: 'the text of its LICENSE file' },
   pako: { declared: '(MIT AND Zlib)', license: '(MIT AND Zlib)', reason: 'Zlib is permissive, without copyleft' },
   h3lp: { declared: 'Apache-2.0 License', license: 'Apache-2.0', reason: 'non-standard name of the same license' },
