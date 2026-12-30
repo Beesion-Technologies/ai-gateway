@@ -1,0 +1,3 @@
+# presidio-analyzer itself is installed with the version of the VERSION file (see the Dockerfile).
+# The models in conf/model-*.env are for this version of spaCy.
+spacy==3.8.*

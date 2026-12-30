@@ -36,3 +36,8 @@ To run a server without a container, install the dependencies of the repository 
 ```sh
 AI_GATEWAY_CONFIG_PATH=./gateway.config.yaml node images/ai-gateway/entrypoint.js
 ```
+
+## Python images
+
+The build writes the licenses of the installed packages in `/app/THIRD_PARTY_NOTICES.txt` (`python-notices.py`), and fails if one
+is not allowed by the project. The models are not in the images: each container downloads its own on first startup.

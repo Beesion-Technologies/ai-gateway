@@ -1,4 +1,4 @@
-# Context of the images/ builds (repo root): only package*.json, scripts/, src/ and images/ are used.
+# Context of the images/ builds (repo root): only package*.json, LICENSE, NOTICE, scripts/, src/ and images/ are used.
 .git
 node_modules
 **/node_modules
@@ -8,3 +8,6 @@ deploy
 *.tgz
 .env
 .env*
+__pycache__
+**/__pycache__
+**/*.pyc
