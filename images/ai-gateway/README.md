@@ -30,7 +30,7 @@ docker run \
   -e MONGODB_CONNECTION='{"url":"mongodb://mongo:27017/ai","databaseName":"ai","ssl":false}' \
   -e REDIS_CONNECTION='{"host":"redis","port":6379}' \
   -p 5011:5011 -p 5012:5012 \
-  localhost/bee-ai-gateway:2.0.0-rc.1
+  beesionllc/ai-gateway:2.0.0-rc.1
 ```
 
 Stop it with `docker stop`, not `docker kill`: on `SIGTERM` it sends the pending telemetry before exiting.

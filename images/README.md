@@ -8,7 +8,9 @@
 | [`ai-presidio/`](ai-presidio/README.md) | `bee-ai-presidio` | `VERSION` plus the language: `-es`, `-pt`, `-en` |
 | [`ai-moondream/`](ai-moondream/README.md) | `bee-ai-moondream` | `VERSION` |
 
-The images are not published yet: build them from this repository.
+Each release publishes `ai-gateway` to Docker Hub as
+[`beesionllc/ai-gateway`](https://hub.docker.com/r/beesionllc/ai-gateway), for `linux/amd64`. Its tags are the version,
+and `latest` (or `next`, for a pre-release). The other images are not published yet: build them from this repository.
 
 ## Commands
 
