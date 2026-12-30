@@ -163,6 +163,7 @@ hs_err_pid*.log
 
 # Internal working documents
 /docs/tmp/
+/docs/pending/
 
 # Compressed files
 *.[zZ][iI][pP]
