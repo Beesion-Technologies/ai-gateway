@@ -15,7 +15,7 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
 
 ## Development setup
 
-You need Node.js 22.22.2 or later (24.15 or later if you use Node.js 24).
+You need Node.js 24.15 or later.
 
 ```bash
 git clone https://github.com/Beesion-Technologies/ai-gateway.git

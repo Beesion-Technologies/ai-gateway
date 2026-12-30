@@ -22,7 +22,7 @@ application or as a server.
 npm install @beesionllc/ai-gateway @beesionllc/commons
 ```
 
-Requires Node.js 22.22.2 or later (24.15 or later if you use Node.js 24). The package uses
+Requires Node.js 24.15 or later. The package uses
 CommonJS and includes TypeScript declarations.
 
 > **Coming from `@beesion/ai`?** The API is the same. See the
