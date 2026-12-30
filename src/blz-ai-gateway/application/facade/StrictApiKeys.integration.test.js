@@ -133,13 +133,14 @@ describe('security.strictApiKeys', () => {
 
     test('a stored permission with kinds as null breaks nothing', async () => {
         const authz = on.ai._authorizationService;
+        authz._grants.clear(); // what the roles granted in the tests before
         const read = jest.spyOn(authz, '_getPermissions').mockImplementation(async names => names.map(name => ({ name, tools: null, resources: null, connections: name === 'some' ? null : ['crm'] })));
         try {
             expect(await on.ai.meListAccess({ kind: 'tools' }, key('some', 'crm'))).toMatchObject({ total: 2 });
             expect(await on.ai.meListAccess({ kind: 'tools' }, key('some'))).toMatchObject({ total: 0 });
             expect(await uris(on.ai, key('some'))).toEqual([]);
             await expect(on.ai.mcpReadResource('crm://a', key('some'))).rejects.toMatchObject({ code: 'RESOURCE_FORBIDDEN' });
-        } finally { read.mockRestore(); }
+        } finally { read.mockRestore(); authz._grants.clear(); }
     });
 
     test('a value that is not true or false stops the start', () => {

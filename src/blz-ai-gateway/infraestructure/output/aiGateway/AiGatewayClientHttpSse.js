@@ -3,7 +3,10 @@
 'use strict';
 const { EventSource } = require('eventsource');
 const CallerCredentials = require('../../../application/helper/CallerCredentials.js');
-const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { withRetry, isTransientError, isUndeliveredError } = require('../../../../shared/RetryPolicy.js');
+
+/** Sent twice = done twice: repeated only when they never arrived. */
+const SIDE_EFFECTS = new Set(['mcp.callTool', 'a2a.callTool', 'a2a.sendTask', 'a2a.replyTask']);
 
 /**
  * AiGatewayClientHttpSse — HTTP + SSE client for AiGatewayHttpSseAdapter.
@@ -105,12 +108,17 @@ module.exports = class AiGatewayClientHttpSse {
     async _rpc(method, params = {}, metadataOverride) {
         return withRetry(
             () => this._rpcOnce(method, params, metadataOverride),
-            { retries: 2, isRetryable: isTransientError, beforeRetry: () => this._reconnect() }
+            { retries: 2, isRetryable: SIDE_EFFECTS.has(method) ? isUndeliveredError : isTransientError, beforeRetry: (err) => this._reconnect(err) }
         );
     }
 
-    async _reconnect() {
-        await this.close();
+    /**
+     * Opens the channel again, unless a retry of another call already did: the channel is shared, and closing
+     * it because of one call's HTTP error would lose the answers the others are waiting for.
+     */
+    async _reconnect(err) {
+        if (this._es && (/HTTP 5\d\d/.test(err?.message || '') || (err?.postUrl && err.postUrl !== this._postUrl))) return;
+        if (this._es) this._onClose();
         await this.connect();
     }
 
@@ -118,12 +126,13 @@ module.exports = class AiGatewayClientHttpSse {
         if (!this._es) await this.connect();
         return new Promise((resolve, reject) => {
             if (!this._postUrl) return reject(new Error('AiGatewayClientHttpSse not connected'));
+            const postUrl = this._postUrl;
             const id = ++this._requestId;
             const ms = this._timeout;
             const metadata = metadataOverride ? { ...this._metadata, ...metadataOverride } : this._metadata;
             const tid = setTimeout(() => { this._pending.delete(id); reject(new Error(`AiGatewayClientHttpSse timeout (${ms}ms): ${method}`)); }, ms);
             this._pending.set(id, { resolve, reject, timer: tid });
-            fetch(this._postUrl, {
+            fetch(postUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...this._headers },
                 body: JSON.stringify({ id, method, params, metadata })
@@ -131,7 +140,7 @@ module.exports = class AiGatewayClientHttpSse {
                 if (!res.ok) {
                     clearTimeout(tid); this._pending.delete(id);
                     const body = await res.json().catch(() => null);
-                    reject(new Error(`HTTP ${res.status}: ${method}${body?.error ? ` — ${body.error}` : ''}`));
+                    reject(Object.assign(new Error(`HTTP ${res.status}: ${method}${body?.error ? ` — ${body.error}` : ''}`), { postUrl }));
                 }
             }).catch(err => { clearTimeout(tid); this._pending.delete(id); reject(err); });
         });
@@ -139,6 +148,7 @@ module.exports = class AiGatewayClientHttpSse {
 
     _onMessage(e) {
         let msg; try { msg = JSON.parse(e.data); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
         const pending = this._pending.get(msg.id);
         if (!pending) return;
         clearTimeout(pending.timer); this._pending.delete(msg.id);
@@ -146,6 +156,7 @@ module.exports = class AiGatewayClientHttpSse {
     }
 
     _onClose() {
+        this._es?.close(); // or it goes on reconnecting by itself
         for (const { reject, timer } of this._pending.values()) { clearTimeout(timer); reject(new Error('AiGatewayClientHttpSse connection closed unexpectedly')); }
         this._pending.clear(); this._es = null; this._postUrl = null;
     }

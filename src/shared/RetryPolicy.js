@@ -35,7 +35,8 @@ async function withRetry(fn, { retries = 2, delayMs = 250, isRetryable = isTrans
             lastErr = err;
             if (attempt === retries || !isRetryable(err)) throw err;
             if (beforeRetry) await beforeRetry(err, attempt);
-            if (delayMs) await sleep(delayMs * (attempt + 1));
+            // With jitter: the calls a restart cut together don't come back together.
+            if (delayMs) await sleep(delayMs * (attempt + 1) * (0.75 + Math.random() / 2));
         }
     }
     throw lastErr;
@@ -80,6 +81,30 @@ function isTransientError(err) {
     return TRANSIENT_MESSAGE_RE.test(err.message || '');
 }
 
+const UNDELIVERED_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
+
+/**
+ * Whether the failed call certainly never ran: the connection couldn't be opened, or the server refused it
+ * because it no longer knows the session. The only failures after which a call with side effects (a tool, a
+ * new task) may be sent again: with a 5xx or a cut connection it may have been done already.
+ * @param {Error} err
+ * @returns {boolean}
+ */
+function isUndeliveredError(err) {
+    if (!err || err.upstream || err.response) return false;
+    const codes = [err.code, err.cause?.code, ...(err.errors ?? []).map(e => e?.code), ...(err.cause?.errors ?? []).map(e => e?.code)];
+    if (codes.some(code => UNDELIVERED_CODES.has(code))) return true;
+    return /No active SSE session|SSE error|connect timeout/i.test(err.message || '');
+}
+
+/** For HTTP clients (axios errors): only what is safe to repeat, or never arrived. A timeout is not repeated. */
+function isRepeatableRequestError(err) {
+    if (isUndeliveredError(err)) return true;
+    const method = String(err?.config?.method ?? '').toLowerCase();
+    if (err?.code === 'ECONNABORTED' || err?.code === 'ETIMEDOUT') return false;
+    return ['get', 'head', 'options'].includes(method) && isTransientError(err);
+}
+
 /**
  * Wraps get/post/put/delete/patch/request of an axios instance with
  * withRetry, in place — used by the axios-based output clients
@@ -106,4 +131,4 @@ function wrapAxiosWithRetry(client, opts = {}) {
     return client;
 }
 
-module.exports = { withRetry, isTransientError, wrapAxiosWithRetry };
+module.exports = { withRetry, isTransientError, isUndeliveredError, isRepeatableRequestError, wrapAxiosWithRetry };

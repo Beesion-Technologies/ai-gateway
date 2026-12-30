@@ -13,7 +13,8 @@ const STOPWORDS = {
 };
 
 // E-mail addresses and URLs, removed before counting stopwords.
-const NOT_PROSE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\b(?:https?:\/\/|www\.)\S+/gu;
+// The lookbehind keeps it linear: a long run of letters is tried once, not from each letter.
+const NOT_PROSE = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\b(?:https?:\/\/|www\.)\S+/gu;
 
 /**
  * LanguageResolver — decides in which languages a text is analyzed.

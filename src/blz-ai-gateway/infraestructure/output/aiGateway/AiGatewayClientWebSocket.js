@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const WebSocket = require('ws');
+const keepWsAlive = require('../../../../shared/WsKeepAlive.js');
 const CallerCredentials = require('../../../application/helper/CallerCredentials.js');
 
 /**
@@ -51,7 +52,7 @@ module.exports = class AiGatewayClientWebSocket {
         await new Promise((resolve, reject) => {
             const ws  = new WebSocket(this._url, { headers: this._headers });
             const tid = setTimeout(() => { ws.terminate(); reject(new Error(`AiGatewayClientWebSocket connect timeout: ${this._url}`)); }, this._timeout);
-            ws.on('open',    () => { clearTimeout(tid); this._ws = ws; resolve(); });
+            ws.on('open',    () => { clearTimeout(tid); this._ws = ws; keepWsAlive(ws); resolve(); });
             ws.on('error',   (err) => { clearTimeout(tid); reject(err); });
             ws.on('message', (raw) => this._onMessage(raw));
             ws.on('close',   ()    => this._onClose());
@@ -91,6 +92,7 @@ module.exports = class AiGatewayClientWebSocket {
 
     _onMessage(raw) {
         let msg; try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
         const pending = this._pending.get(msg.id);
         if (!pending) return;
         clearTimeout(pending.timer); this._pending.delete(msg.id);

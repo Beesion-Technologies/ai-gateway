@@ -41,7 +41,7 @@ module.exports = class McpGatewayBuilder {
         });
 
         const connectionRepository = gf.buildDocument();
-        const connectionService = new ConnectionService(connectionRepository, Helpers);
+        const connectionService = new ConnectionService(connectionRepository, Helpers, { cacheMs: gf.accessCacheMs });
         const mcpRepository = gf.buildMcpRepository();
         const overrideTools           = new OverrideTools();
         const authenticationService   = gf.buildAuthentication();

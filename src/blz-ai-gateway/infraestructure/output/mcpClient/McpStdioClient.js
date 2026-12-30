@@ -117,6 +117,9 @@ module.exports = class McpStdioClient {
         { capabilities: {} }
       );
       await this._client.connect(this._transport);
+      // The child ended: the next call starts another one.
+      const client = this._client;
+      client.onclose = () => { if (this._client === client) { this._client = null; this._transport = null; this._notificationListeners.clear(); this._cleanupTmpNpmrc(); } };
     } catch (err) {
       this._client    = null;
       this._transport = null;

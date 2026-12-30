@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const WebSocket = require('ws');
+const keepWsAlive = require('../../../../shared/WsKeepAlive.js');
 
 /**
  * AgentWebSocketClient — A2A protocol client over WebSocket.
@@ -65,7 +66,7 @@ module.exports = class AgentWebSocketClient {
 
       ws.on('open', () => {
         clearTimeout(tid);
-        this._ws = ws;
+        this._ws = ws; keepWsAlive(ws);
         resolve();
       });
       ws.on('error',   (err) => { clearTimeout(tid); reject(err); });
@@ -132,6 +133,7 @@ module.exports = class AgentWebSocketClient {
   _onMessage(raw) {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
 
     const pending = this._pending.get(msg.id);
     if (!pending) return;

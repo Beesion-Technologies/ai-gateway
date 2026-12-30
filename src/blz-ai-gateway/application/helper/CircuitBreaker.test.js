@@ -84,4 +84,15 @@ describe('CircuitBreaker', () => {
         expect(new CircuitBreaker().name).toBe('circuit');
         expect(new CircuitBreaker({ name: 'Claude' }).name).toBe('Claude');
     });
+
+    test('after the cooldown one call is the trial; the others wait for how it ends', () => {
+        const breaker = new CircuitBreaker({ failureThreshold: 1, cooldownMs: 20 });
+        breaker.onFailure();
+        jest.advanceTimersByTime(30);
+        expect(Array.from({ length: 5 }, () => breaker.isOpen())).toEqual([false, true, true, true, true]);
+        breaker.onNeutral();
+        expect(breaker.isOpen()).toBe(false);
+        breaker.onSuccess();
+        expect([breaker.isOpen(), breaker.isOpen()]).toEqual([false, false]);
+    });
 });

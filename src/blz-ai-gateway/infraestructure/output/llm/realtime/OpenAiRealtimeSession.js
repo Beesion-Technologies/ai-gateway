@@ -133,10 +133,11 @@ class OpenAiRealtimeSession extends EventEmitter {
      * @param {Function} [p.WebSocket] - tests
      */
     static async open({ url, headers, options, signal, WebSocket = require('ws') }) {
+        if (signal?.aborted) throw Object.assign(new Error('realtime session open timed out'), { name: 'AbortError' });
         const ws = new WebSocket(url, { headers });
+        ws.on('error', () => { }); // one that arrives after it was opened, or given up, must not end the process
         await new Promise((resolve, reject) => {
             const onAbort = () => { try { ws.terminate?.(); } catch { /* ignore */ } reject(Object.assign(new Error('realtime session open timed out'), { name: 'AbortError' })); };
-            if (signal?.aborted) return onAbort();
             signal?.addEventListener?.('abort', onAbort, { once: true });
             ws.once('open', () => { signal?.removeEventListener?.('abort', onAbort); resolve(); });
             ws.once('unexpected-response', (_req, res) => {

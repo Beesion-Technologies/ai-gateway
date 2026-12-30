@@ -37,6 +37,7 @@ module.exports = class CircuitBreaker {
         this._state = 'closed';
         this._consecutiveFailures = 0;
         this._openedAt = null;
+        this._trialAt = null; // when the half-open trial call was let through
     }
 
     get name() { return this._name; }
@@ -44,7 +45,7 @@ module.exports = class CircuitBreaker {
     /** Milliseconds until an open circuit lets a trial call through (0 when not open). */
     get retryAfterMs() {
         if (this._state !== 'open' || this._openedAt === null) return 0;
-        return Math.max(0, this._cooldownMs - (Date.now() - this._openedAt));
+        return Math.max(0, this._cooldownMs - (Date.now() - Math.max(this._openedAt, this._trialAt ?? 0)));
     }
     get consecutiveFailures() { return this._consecutiveFailures; }
 
@@ -61,15 +62,24 @@ module.exports = class CircuitBreaker {
     }
 
     /**
-     * @returns {boolean} true only while genuinely open (cooldown not yet elapsed) —
-     *   false for 'closed' and 'half-open', both of which let calls through.
+     * Whether a call must be refused. Asked once per call: after the cooldown the first one goes through as
+     * the trial, and the others are refused until it ends (or for another cooldown, if nobody tells how it ended).
+     * @returns {boolean}
      */
     isOpen() {
-        return this.state === 'open';
+        const state = this.state;
+        if (state !== 'half-open') return state === 'open';
+        if (this._trialAt !== null && Date.now() - this._trialAt < this._cooldownMs) return true;
+        this._trialAt = Date.now();
+        return false;
     }
+
+    /** The call ended without saying anything about the provider: another one may be the trial. */
+    onNeutral() { this._trialAt = null; }
 
     /** Records a successful call — closes the circuit and resets the failure count. */
     onSuccess() {
+        this._trialAt = null;
         this._state = 'closed';
         this._consecutiveFailures = 0;
         this._openedAt = null;
@@ -77,6 +87,7 @@ module.exports = class CircuitBreaker {
 
     /** Records a failed call — opens the circuit once failureThreshold is reached (or immediately, if this was the half-open trial). */
     onFailure() {
+        this._trialAt = null;
         const currentState = this.state;
         this._consecutiveFailures++;
 

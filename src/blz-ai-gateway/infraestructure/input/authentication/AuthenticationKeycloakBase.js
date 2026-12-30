@@ -75,7 +75,8 @@ class AuthenticationKeycloakBase extends AuthenticationJwtBase {
     const res = await fetch(this._tokenUrl, {
       method:  'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body:    body.toString()
+      body:    body.toString(),
+      signal:  AbortSignal.timeout(10000)
     });
 
     if (!res.ok) {

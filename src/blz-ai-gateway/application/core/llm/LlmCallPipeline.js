@@ -357,7 +357,7 @@ module.exports = class LlmCallPipeline {
         for (let attempt = 0; ; attempt++) {
             ctx.keyRef = key.keyRef;
             ctx.providerReservation = await this._providerLimiter?.take(request, key.keyRef) ?? null;
-            const events = this._llmProvider.stream(request, key.apiKey, { timeoutMs, idleTimeoutMs: streamIdleTimeoutMs, keyRef: key.keyRef, ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}) });
+            const events = this._llmProvider.stream(request, key.apiKey, { timeoutMs, idleTimeoutMs: streamIdleTimeoutMs, keyRef: key.keyRef, signal: ctx.abort?.signal ?? null, ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}) });
             try {
                 const first = await events.next(); // provider errors surface here, before any event
                 return { events, first };
@@ -659,6 +659,7 @@ module.exports = class LlmCallPipeline {
 
     async stream(request, metadata = {}, { route = 'llm.stream', taskId = null, agentName = null, parentSpan = null, cache = null, served = null } = {}) {
         const ctx = this._context(request, metadata, { route, taskId, agentName, stream: true });
+        ctx.abort = new AbortController(); // aborted when the consumer leaves
         const span = this._startSpan(ctx, parentSpan);
 
         let events;
@@ -721,8 +722,10 @@ module.exports = class LlmCallPipeline {
         }
 
         const pipeline = this;
-        return (async function* () {
+        let started = false;
+        const output = (async function* () {
             let finished = false;
+            started = true;
             try {
                 for (let step = first; !step.done; step = await events.next()) {
                     const event = step.value;
@@ -768,14 +771,27 @@ module.exports = class LlmCallPipeline {
                     yield { type: 'done', response };
                 }
             } catch (err) {
+                if (ctx.abort.signal.aborted) return; // the consumer left while the provider was silent
                 finished = true;
                 pipeline._fail(ctx, span, err);
                 throw err;
             } finally {
                 // The consumer stopped iterating (client disconnected) before `done`.
-                if (!finished) pipeline._abort(ctx, span);
+                if (!finished) {
+                    ctx.abort.abort();
+                    pipeline._abort(ctx, span);
+                }
             }
         })();
+        // return() on a generator waits for the pending next() and does nothing before the first one:
+        // a consumer that leaves cancels the provider call at once, whatever the generator was doing.
+        const finish = output.return.bind(output);
+        output.return = (value) => {
+            ctx.abort.abort();
+            if (!started) { started = true; pipeline._abort(ctx, span); }
+            return finish(value);
+        };
+        return output;
     }
 
     // ─── Internals ───────────────────────────────────────────────────────────

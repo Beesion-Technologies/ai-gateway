@@ -36,7 +36,7 @@ module.exports = class AgentGatewayBuilder {
         // deployments keep working unchanged until they opt in.
         const connectionRepository  = gf.buildDocument('agentConnection', 'document');
         const agentRepository       = gf.buildDocument('agentCard', 'document');
-        const connectionService     = new ConnectionService(connectionRepository, Helpers);
+        const connectionService     = new ConnectionService(connectionRepository, Helpers, { cacheMs: gf.accessCacheMs });
         const authenticationService = gf.buildAuthentication();
 
         const agentGateway = new AgentGateway(connectionService, agentRepository, authenticationService);

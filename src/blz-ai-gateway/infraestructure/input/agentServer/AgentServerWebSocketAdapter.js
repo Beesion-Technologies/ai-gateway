@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('AgentServerWebSocketAdapter');
-const fs                    = require('fs');
 const path                  = require('path');
 const yaml                  = require('js-yaml');   // npm i js-yaml
 const http                  = require('http');
+const SafeServer = require('../SafeServer.js');
 const { WebSocketServer }   = require('ws');
 const AgentServerDispatcher = require('./AgentServerDispatcher');
 
@@ -54,14 +54,13 @@ module.exports = class AgentServerWebSocketAdapter {
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   async start() {
-    this._httpServer = http.createServer((req, res) => this._handleHttp(req, res));
-    this._wss        = new WebSocketServer({ noServer: true });
+    this._httpServer = http.createServer(SafeServer.request((req, res, url) => this._handleHttp(req, res, url)));
+    this._wss        = new WebSocketServer({ noServer: true, maxPayload: SafeServer.MAX_MESSAGE_BYTES });
+    this._stopKeepAlive = SafeServer.keepAlive(this._wss);
 
     this._wss.on('connection', (ws) => this._handleConnection(ws));
 
-    this._httpServer.on('upgrade', async (req, socket, head) => {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-
+    this._httpServer.on('upgrade', SafeServer.upgrade(async (req, socket, head, url) => {
       // Only upgrade requests targeting the configured prefix path
       if (url.pathname !== `${this._prefix}/` && url.pathname !== this._prefix) {
         socket.destroy();
@@ -82,7 +81,7 @@ module.exports = class AgentServerWebSocketAdapter {
       this._wss.handleUpgrade(req, socket, head, ws => {
         this._wss.emit('connection', ws);
       });
-    });
+    }));
 
     await new Promise((resolve, reject) => {
       // listen() never passes an error to its callback (that is the "listening" listener):
@@ -98,8 +97,9 @@ module.exports = class AgentServerWebSocketAdapter {
 
   async stop() {
     if (!this._wss) return;
-    await new Promise(resolve => this._wss.close(resolve));
-    await new Promise(resolve => this._httpServer.close(resolve));
+    this._stopKeepAlive?.();
+    await SafeServer.closeWebSockets(this._wss);
+    await SafeServer.closeHttp(this._httpServer);
     this._wss        = null;
     this._httpServer = null;
   }
@@ -107,14 +107,13 @@ module.exports = class AgentServerWebSocketAdapter {
   // ─── WebSocket connection ──────────────────────────────────────────────────
 
   _handleConnection(ws) {
-    ws.on('message', async (raw) => {
-      let msg;
-      try { msg = JSON.parse(raw); }
-      catch { ws.send(JSON.stringify({ id: null, error: 'Invalid JSON' })); return; }
+    ws.on('message', SafeServer.listener(async (raw) => {
+      const msg = SafeServer.message(raw);
+      if (!msg) { ws.send(JSON.stringify({ id: null, error: 'Invalid JSON' })); return; }
 
       const response = await this._dispatcher.handle(msg);
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(response));
-    });
+    }));
 
     ws.on('error', err => log.error(`ws error: ${err.message}`, { err }));
   }
@@ -140,12 +139,10 @@ module.exports = class AgentServerWebSocketAdapter {
 
   // ─── HTTP ops ──────────────────────────────────────────────────────────────
 
-  async _handleHttp(req, res) {
+  async _handleHttp(req, res, url) {
     res.setHeader('Access-Control-Allow-Origin',  '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-
-    const url = new URL(req.url, `http://${req.headers.host}`);
 
     if (req.method === 'GET' && url.pathname === `${this._prefix}/status`) {
       const p = JSON.stringify(await this._agentServer.getStatus?.() || { status: 'ok' });
@@ -174,8 +171,7 @@ module.exports = class AgentServerWebSocketAdapter {
       res.end(p); return;
     }
     try {
-      const raw  = fs.readFileSync(this._asyncapiSpecPath, 'utf8');
-      const spec = yaml.load(raw);
+      const spec = SafeServer.spec(this._asyncapiSpecPath);
       const body = JSON.stringify(spec);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
       res.end(body);

@@ -91,6 +91,7 @@ module.exports = class GatewayClientWsTransport {
             ws.on('message', (raw) => {
                 let msg;
                 try { msg = JSON.parse(raw.toString()); } catch { return; }
+                if (!msg || typeof msg !== 'object') return;
 
                 if (msg.method === 'session.registered') {
                     clearTimeout(tid);
@@ -125,6 +126,7 @@ module.exports = class GatewayClientWsTransport {
     _onMessage(raw) {
         let msg;
         try { msg = JSON.parse(raw.toString()); } catch { return; }
+                if (!msg || typeof msg !== 'object') return;
 
         if (msg.method === 'session.pong') return;
 

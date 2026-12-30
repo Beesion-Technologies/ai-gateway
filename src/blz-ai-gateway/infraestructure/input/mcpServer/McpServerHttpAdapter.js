@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('McpServerHttpAdapter');
-const fs   = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');   // npm i js-yaml
 const http = require('http');
+const SafeServer = require('../SafeServer.js');
 
 /**
  * McpServerHttpAdapter — plain HTTP/REST transport adapter for McpRestServer.
@@ -57,7 +57,8 @@ module.exports = class McpServerHttpAdapter {
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   async start() {
-    this._httpServer = http.createServer((req, res) => this._handleRequest(req, res));
+    this._httpServer = http.createServer(SafeServer.request((req, res, url) => this._handleRequest(req, res, url)));
+    SafeServer.setTimeouts(this._httpServer);
     await new Promise((resolve, reject) => {
       // listen() never passes an error to its callback (that is the "listening" listener):
       // a bind failure (EADDRINUSE, EACCES) arrives as an "error" event, which would
@@ -69,17 +70,16 @@ module.exports = class McpServerHttpAdapter {
   }
 
   async stop() {
-    await new Promise(resolve => this._httpServer.close(resolve));
+    await SafeServer.closeHttp(this._httpServer);
   }
 
   // ─── Request handler ───────────────────────────────────────────────────────
 
-  async _handleRequest(req, res) {
+  async _handleRequest(req, res, url) {
     res.setHeader('Access-Control-Allow-Origin',  '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
-    const url = new URL(req.url, `http://${req.headers.host}`);
 
     try {
 
@@ -92,6 +92,8 @@ module.exports = class McpServerHttpAdapter {
         let msg;
         try { msg = await this._readJson(req); }
         catch { this._jsonRpcError(res, null, -32700, 'Parse error'); return; }
+
+        if (!msg || typeof msg !== 'object') { this._jsonRpcError(res, null, -32600, 'Invalid Request'); return; }
 
         // Notifications (no id) — acknowledge with 204, no body
         if (msg.id === undefined || msg.id === null) {
@@ -208,8 +210,7 @@ module.exports = class McpServerHttpAdapter {
   _serveSwaggerJson(res) {
     if (!this._swaggerEnabled) { this._json(res, 404, { error: 'Not Found' }); return; }
     try {
-      const raw  = fs.readFileSync(this._swaggerSpecPath, 'utf8');
-      const spec = yaml.load(raw);
+      const spec = SafeServer.spec(this._swaggerSpecPath);
       const body = JSON.stringify(spec);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
       res.end(body);
@@ -263,12 +264,7 @@ module.exports = class McpServerHttpAdapter {
   // ─── Utilities ─────────────────────────────────────────────────────────────
 
   _readJson(req) {
-    return new Promise((resolve, reject) => {
-      const c = [];
-      req.on('data',  d  => c.push(d));
-      req.on('end',   () => { try { resolve(JSON.parse(Buffer.concat(c).toString())); } catch { reject(); } });
-      req.on('error', reject);
-    });
+    return SafeServer.readJson(req);
   }
 
   _json(res, status, body) {

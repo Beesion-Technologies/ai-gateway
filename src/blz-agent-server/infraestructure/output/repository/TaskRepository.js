@@ -4,6 +4,8 @@ const BlzRedis = require('@beesionllc/commons').BlzRedis;
 const BlzDatetimes = require('@beesionllc/commons').BlzDatetimes;
 const BlzUuid = require('@beesionllc/commons').BlzUuid;
 
+const ENDED = new Set(['completed', 'failed', 'cancelled']);
+
 class TaskRepository {
 
   /**
@@ -65,8 +67,7 @@ class TaskRepository {
 
   async markWorking(taskId, turns, usage, ttl = 3600) {
 
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.status = { state: 'working' };
     task.updatedAt = BlzDatetimes.now();
@@ -93,8 +94,7 @@ class TaskRepository {
    * @param {number} [ttl=3600]
    */
   async markToolRequired(taskId, toolCalls = [], messages = [], ttl = 3600) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.status = { state: 'tool-required', timestamp: BlzDatetimes.now() };
     task.progress = { action: 'tool required', data: { tools: toolCalls.map(p => ({ name: p.name, arguments: p.input })), usage: task.usage }, timestamp: BlzDatetimes.now() };
@@ -112,8 +112,7 @@ class TaskRepository {
    *   Stored as `status.warning`.
    */
   async markCompleted(taskId, resultText, usage, ttl = 3600, warning = null) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.status = { state: 'completed', ...(warning ? { warning } : {}) };
     // Apply the final usage BEFORE building progress — otherwise progress.data.usage
@@ -134,8 +133,7 @@ class TaskRepository {
    *   react (refresh its token and call again) without parsing the message.
    */
   async markFailed(taskId, errorMessage, usage, ttl = 3600, error = null) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.status = { state: 'failed', message: errorMessage, ...(error ? { error } : {}) };
     // See markCompleted() — apply usage before reading it into progress.
@@ -168,8 +166,7 @@ class TaskRepository {
    * @param {number}   [ttl=3600]
    */
   async markInputRequired(taskId, question, messages = [], usage, ttl = 3600) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.status = { state: 'input-required', message: question };
     // See markCompleted() — apply usage before reading it into progress.
@@ -182,8 +179,7 @@ class TaskRepository {
   }
 
   async updateRequestTools(taskId, requestToolsMessage, usage, ttl = 3600) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.messages = [...task.messages, requestToolsMessage];
     task.status = { state: 'tool-required', timestamp: BlzDatetimes.now() };
@@ -196,8 +192,7 @@ class TaskRepository {
   }
 
   async updateCallTool(taskId, action, data, ttl = 3600) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.progress = { action, data, timestamp: BlzDatetimes.now() };
     await this._set(task, ttl);
@@ -206,8 +201,7 @@ class TaskRepository {
   }
 
   async updateToolsResult(taskId, toolResultMessages = [], ttl = 3600) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.messages = [...task.messages, ...toolResultMessages];
     task.progress = { action: 'end call tools', data: {}, timestamp: BlzDatetimes.now() };
@@ -227,8 +221,7 @@ class TaskRepository {
    * @param {Array}  messages
    */
   async updateMessages(taskId, messages, ttl = 3600) {
-    const task = await this.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
+    const task = await this._open(taskId);
 
     task.messages = messages;
     task.updatedAt = BlzDatetimes.now();
@@ -241,6 +234,14 @@ class TaskRepository {
 
   async delete(taskId) {
     await BlzRedis.redisDel(this._connection, this._key(taskId));
+  }
+
+  /** A task that can still change. One that ended (cancelled while a turn was running) stays as it ended. */
+  async _open(taskId) {
+    const task = await this.get(taskId);
+    if (!task) throw new Error(`Task ${taskId} not found`);
+    if (ENDED.has(task.status?.state)) throw Object.assign(new Error(`Task ${taskId} already ended: ${task.status.state}`), { code: 'TASK_ENDED' });
+    return task;
   }
 
   async _set(task, ttl) {

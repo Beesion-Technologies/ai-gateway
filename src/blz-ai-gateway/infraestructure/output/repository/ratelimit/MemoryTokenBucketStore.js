@@ -19,6 +19,11 @@ module.exports = class MemoryTokenBucketStore extends ITokenBucketStore {
         b.tokens = Math.min(capacity, b.tokens + ((now - b.ts) / 1000) * refillPerSecond);
         b.ts = now;
         this._buckets.set(key, b);
+        if (now >= (this._nextSweep ?? 0)) {
+            this._nextSweep = now + 60000;
+            // Not used in an hour: full again, the same as none.
+            for (const [k, old] of this._buckets) if (now - old.ts > 3600000) this._buckets.delete(k);
+        }
         return b;
     }
 

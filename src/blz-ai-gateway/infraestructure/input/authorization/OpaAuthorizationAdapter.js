@@ -46,16 +46,16 @@ class OpaAuthorizationAdapter extends IAuthorizationAdapter {
                 body:    JSON.stringify({ input: { identity, action, resource } }),
                 signal:  ctrl.signal,
             });
-            clearTimeout(t);
             if (!res.ok) {
                 log.error(`HTTP ${res.status} — denying`);
                 return false;
             }
             return (await res.json())?.result === true;
         } catch (err) {
-            clearTimeout(t);
             log.error(`${err.message} — denying`);
             return false; // fail closed
+        } finally {
+            clearTimeout(t); // after the whole answer is read
         }
     }
 

@@ -3,6 +3,7 @@
 'use strict';
 
 const http = require('http');
+const SafeServer = require('../SafeServer.js');
 const https = require('https');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
@@ -68,10 +69,9 @@ module.exports = class AiGatewayRealtimeAdapter {
     get port() { return this._server?.address()?.port ?? this._port; }
 
     async start() {
-        this._server = this._tls ? https.createServer(this._tls, (req, res) => this._http(req, res)) : http.createServer((req, res) => this._http(req, res));
+        this._server = this._tls ? https.createServer(this._tls, SafeServer.request((req, res, url) => this._http(req, res, url))) : http.createServer(SafeServer.request((req, res, url) => this._http(req, res, url)));
         this._wss = new WebSocketServer({ noServer: true, maxPayload: this._maxPayload });
-        this._server.on('upgrade', async (req, socket, head) => {
-            const url = new URL(req.url, 'http://localhost');
+        this._server.on('upgrade', SafeServer.upgrade(async (req, socket, head, url) => {
             if (url.pathname !== this._path) { socket.destroy(); return; }
             if (this._realtime.draining) return this._refuse(socket, 503, 'shutting down');
             let auth;
@@ -82,7 +82,7 @@ module.exports = class AiGatewayRealtimeAdapter {
             }
             if (!auth?.valid) return this._refuse(socket, auth?.status === 403 ? 403 : 401, auth?.reason || 'Unauthorized');
             this._wss.handleUpgrade(req, socket, head, (ws) => this._connection(ws, req, auth));
-        });
+        }));
         this._heartbeat = setInterval(() => {
             for (const ws of this._clients) {
                 if (ws._alive === false) { ws.terminate(); continue; }
@@ -114,8 +114,7 @@ module.exports = class AiGatewayRealtimeAdapter {
         socket.destroy();
     }
 
-    _http(req, res) {
-        const url = new URL(req.url, 'http://localhost');
+    _http(req, res, url) {
         if (req.method === 'GET' && url.pathname === `${this._path}/status`) {
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ activeSessions: this._realtime.activeSessions, draining: this._realtime.draining }));
@@ -176,6 +175,7 @@ module.exports = class AiGatewayRealtimeAdapter {
                         },
                         onClose: ({ reason }) => { if (reason !== 'client' && ws.readyState === 1) ws.close(1000, reason); },
                     });
+                    if (ws.readyState !== 1) { handle.close('client'); return undefined; } // left while it was opening
                     handle._client = ws;
                     this._send(ws, {
                         type: 'session.started', sessionId: handle.sessionId, provider: handle.provider, model: handle.model,

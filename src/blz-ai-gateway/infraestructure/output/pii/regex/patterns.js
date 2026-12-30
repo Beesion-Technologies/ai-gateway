@@ -17,10 +17,12 @@ const v = require('../validators.js');
  * Scores are fixed per pattern: ~1.0 when a check digit or an unambiguous
  * format backs the match, lower for formats that also match ordinary numbers.
  */
+// A repeated class at the start of a pattern needs the lookbehind: without it a long run of those characters is
+// tried again from each one, and one message can block the process for minutes.
 module.exports = [
     // ── Secrets ───────────────────────────────────────────────────────────────
     { entity: 'SECRET', score: 1.0, regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*$)/g },
-    { entity: 'SECRET', score: 0.9, regex: /[a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:([^@\s/]+)@/gid, group: 1 },
+    { entity: 'SECRET', score: 0.9, regex: /(?<![a-z0-9+.-])[a-z0-9+.-]+:\/\/[^:\s/@]+:([^@\s/]+)@/gid, group: 1 },
     { entity: 'SECRET', score: 0.8, regex: /\b(?:password|passwd|pwd|contraseña|senha)\s*[=:]\s*([^\s;,'"]+)/gid, group: 1 },
 
     // ── API keys ──────────────────────────────────────────────────────────────
@@ -33,7 +35,7 @@ module.exports = [
     { entity: 'API_KEY', score: 0.9,  regex: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
 
     // ── Email ─────────────────────────────────────────────────────────────────
-    { entity: 'EMAIL_ADDRESS', score: 1.0, regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g },
+    { entity: 'EMAIL_ADDRESS', score: 1.0, regex: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g },
 
     // ── Financial ─────────────────────────────────────────────────────────────
     { entity: 'CREDIT_CARD', score: 0.95, regex: /(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])/g, validate: v.luhn },

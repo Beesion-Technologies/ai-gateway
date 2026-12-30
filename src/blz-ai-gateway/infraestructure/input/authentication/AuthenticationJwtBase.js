@@ -4,6 +4,9 @@
 const crypto                = require('crypto');
 const AuthenticationService = require('../../../application/core/AuthenticationService');
 
+/** An IdP that doesn't answer must not hold the requests waiting for it. */
+const IDP_TIMEOUT_MS = 10000;
+
 /**
  * AuthenticationJwtBase — shared JWT verification infrastructure for all JWT-based adapters.
  *
@@ -111,11 +114,24 @@ class AuthenticationJwtBase extends AuthenticationService {
   }
 
   async _getKey(kid) {
-    if (this._keyCache.has(kid) && Date.now() < this._cacheExpiry) {
-      return this._keyCache.get(kid);
-    }
+    const known = this._keyCache.get(kid);
+    const fresh = Date.now() < this._cacheExpiry;
+    if (known && fresh) return known;
+    // Tokens with an invented `kid` must not turn into a request to the IdP each: one every 30 s is
+    // enough to pick up a key published before the cache expired.
+    if (!known && fresh && Date.now() - (this._unknownKidAt ?? 0) < 30000) throw new Error(`no public key found for kid "${kid}"`);
+    if (!known && fresh) this._unknownKidAt = Date.now();
 
-    await this._refreshJwks();
+    try {
+      // One request, however many calls wait for it.
+      this._refreshing ??= this._refreshJwks().finally(() => { this._refreshing = null; });
+      await this._refreshing;
+    } catch (err) {
+      // The IdP is down: the keys it published are still good. Asked again in 30 s.
+      if (!known) throw err;
+      this._cacheExpiry = Date.now() + 30000;
+      return known;
+    }
 
     if (!this._keyCache.has(kid)) {
       throw new Error(`no public key found for kid "${kid}"`);
@@ -125,17 +141,17 @@ class AuthenticationJwtBase extends AuthenticationService {
 
   async _refreshJwks() {
     const jwksUrl = await this._getJwksUrl();
-    const res     = await fetch(jwksUrl);
+    const res     = await fetch(jwksUrl, { signal: AbortSignal.timeout(IDP_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`failed to fetch JWKS (${res.status}): ${jwksUrl}`);
 
     const { keys } = await res.json();
-    this._keyCache.clear();
+    const published = new Map();
 
     for (const jwk of keys) {
       if (jwk.use && jwk.use !== 'sig') continue; // keys without `use` (some IdPs omit it) can sign
-      const key = crypto.createPublicKey({ key: jwk, format: 'jwk' });
-      this._keyCache.set(jwk.kid, key);
+      try { published.set(jwk.kid, crypto.createPublicKey({ key: jwk, format: 'jwk' })); } catch { /* a type of key not supported here */ }
     }
+    this._keyCache = published;
 
     this._cacheExpiry = Date.now() + this._cacheTtlMs;
   }
@@ -162,3 +178,4 @@ class AuthenticationJwtBase extends AuthenticationService {
 }
 
 module.exports = AuthenticationJwtBase;
+module.exports.IDP_TIMEOUT_MS = IDP_TIMEOUT_MS;

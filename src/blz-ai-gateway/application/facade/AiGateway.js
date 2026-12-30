@@ -13,6 +13,13 @@ const closeLog = require('../helper/Log.js').get('AiGateway');
 const { grantOptions } = require('../core/security/GrantOptions');
 const { accessQuery, accessPage } = require('../core/security/AccessReport');
 
+/** `promise`, or a failure after `ms`. */
+function within(promise, ms) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`not finished in ${ms} ms`)), ms); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * AiGateway — unified facade over the full AI infrastructure.
  *
@@ -2677,8 +2684,10 @@ module.exports = class AiGateway {
         const strict = this._mcpGateway?.isStrict?.(metadata) ?? false;
         if (!this._authorizationService || !(strict || await this._authorizationService.hasModelPermissions?.())) return scoped;
         const roles = metadata?.origin?.roles ?? [];
-        const allowed = await Promise.all(scoped.map(m => this._authorizationService.isModelAllowed(m.id, roles, metadata, { strict })));
-        return scoped.filter((_, i) => allowed[i]);
+        const allowed = [];
+        // One by one: what the roles grant is read for the first model and known for the rest.
+        for (const m of scoped) if (await this._authorizationService.isModelAllowed(m.id, roles, metadata, { strict })) allowed.push(m);
+        return allowed;
     }
 
     /**
@@ -3765,6 +3774,9 @@ module.exports = class AiGateway {
         for (const adapter of (this._transportAdapters ?? []).filter(a => a?.constructor?.name === 'AiGatewayRealtimeAdapter')) {
             try { await adapter.stop(); } catch { /* best effort */ }
         }
+        // Then the rest of the transports: no new requests, and those in flight may end (each one has its own limit).
+        await Promise.all((this._transportAdapters ?? []).filter(a => a?.constructor?.name !== 'AiGatewayRealtimeAdapter')
+            .map(a => within(Promise.resolve().then(() => a.stop?.()), 12000).catch(() => { })));
         // Every step runs even if an earlier one fails (e.g. the audit store's connection is already
         // gone at SIGTERM): one failing store must not lose the usage records buffered in another.
         const steps = [
@@ -3777,7 +3789,8 @@ module.exports = class AiGateway {
         ];
         const failures = [];
         for (const [name, step] of steps) {
-            try { await step(); } catch (err) {
+            // Limited: a store that doesn't answer must not take the time of the steps after it.
+            try { await within(Promise.resolve().then(step), 8000); } catch (err) {
                 failures.push(err);
                 closeLog.error(`close: ${name} failed: ${err.message}`);
             }

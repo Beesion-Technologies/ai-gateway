@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
+const ShortCache = require('../helper/ShortCache.js');
+
 /** What a permission can grant: each one a list of names or '*' patterns (`connections`: whole MCP connections). */
 const GRANT_KINDS = Object.freeze(['tools', 'skills', 'resources', 'prompts', 'methods', 'models', 'connections']);
 /** Kinds that belong to an MCP connection: granting the connection grants them. */
@@ -62,9 +64,13 @@ module.exports = class AuthorizationService {
 
   /**
    * @param {object} authorizationRepository - Persists and queries roles and permissions.
+   * @param {{ cacheMs?: number }} [opts] - How long the grants of some roles are kept: a change made in
+   *   another process applies here that much later; one made here, at once.
    */
-  constructor(authorizationRepository) {
+  constructor(authorizationRepository, { cacheMs = 0 } = {}) {
     this._authorizationRepository = authorizationRepository;
+    this._grants = new ShortCache({ ttlMs: cacheMs });
+    this._regexps = new Map(); // pattern with '*' → RegExp
   }
 
   /**
@@ -234,7 +240,7 @@ module.exports = class AuthorizationService {
    * @returns {Promise<void>}
    */
   async deletePermission(name, metadata = {}) {
-    return this._authorizationRepository.deletePermission(name, metadata);
+    return this._write(() => this._authorizationRepository.deletePermission(name, metadata));
   }
 
   // ─── 4. Roles — CRUD ──────────────────────────────────────────────────────
@@ -322,7 +328,7 @@ module.exports = class AuthorizationService {
    * @returns {Promise<void>}
    */
   async deleteRole(name, metadata = {}) {
-    return this._authorizationRepository.deleteRole(name, metadata);
+    return this._write(() => this._authorizationRepository.deleteRole(name, metadata));
   }
 
   // ─── 5. Permission engine ─────────────────────────────────────────────────
@@ -476,9 +482,13 @@ module.exports = class AuthorizationService {
    * @returns {Promise<{ tools: Set<string>, skills: Set<string>, resources: Set<string>, prompts: Set<string>, methods: Set<string>, models: Set<string>, connections: Set<string> }>}
    */
   async resolveGrants(roles, metadata = {}) {
-    const all = emptyGrants();
-    for (const { grants } of await this.explainGrants(roles)) addGrants(all, grants);
-    return all;
+    const asked = [...new Set(this._normalizeRoles(roles))].sort();
+    if (!asked.length) return emptyGrants();
+    return this._grants.get(JSON.stringify(asked), async () => {
+      const all = emptyGrants();
+      for (const { grants } of await this.explainGrants(asked)) addGrants(all, grants);
+      return all;
+    });
   }
 
   /**
@@ -698,6 +708,7 @@ module.exports = class AuthorizationService {
    * @returns {boolean}
    */
   _matchesAny(value, patterns) {
+    if (patterns.has?.(value) || patterns.has?.('*')) return true;
     for (const pattern of patterns) {
       if (this._matchesPattern(value, pattern)) return true;
     }
@@ -716,9 +727,15 @@ module.exports = class AuthorizationService {
   _matchesPattern(value, pattern) {
     if (pattern === '*') return true;
     if (!pattern.includes('*')) return value === pattern;
-    // Escape regex special chars except '*', then replace '*' with '.*'
-    const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-    return new RegExp(`^${escaped}$`).test(value);
+    let regexp = this._regexps.get(pattern);
+    if (!regexp) {
+      // Escape regex special chars except '*', then replace '*' with '.*'
+      const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*');
+      regexp = new RegExp(`^${escaped}$`);
+      if (this._regexps.size >= 10000) this._regexps.clear();
+      this._regexps.set(pattern, regexp);
+    }
+    return regexp.test(value);
   }
 
   /**
@@ -770,6 +787,10 @@ module.exports = class AuthorizationService {
   }
   async _getPermission(name)  { return this._authorizationRepository.getPermission(name); }
   async _getRole(name)        { return this._authorizationRepository.getRole(name); }
-  async _savePermission(perm) { this._modelPermsCache = null; return this._authorizationRepository.savePermission(perm); }
-  async _saveRole(role)       { return this._authorizationRepository.saveRole(role); }
+  async _savePermission(perm) { return this._write(() => this._authorizationRepository.savePermission(perm)); }
+  async _saveRole(role)       { return this._write(() => this._authorizationRepository.saveRole(role)); }
+  /** A write: what was known is forgotten when it ends, whether it worked or not. */
+  async _write(write) {
+    try { return await write(); } finally { this._modelPermsCache = null; this._grants.clear(); }
+  }
 };

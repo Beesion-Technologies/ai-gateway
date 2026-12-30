@@ -172,13 +172,15 @@ module.exports = class MessageParser {
    */
   _extractBalanced(message, open, close) {
     let searchFrom = 0;
-    while (true) {
+    // Each attempt may read the whole message: a reply full of unclosed brackets is not worth trying them all.
+    for (let attempts = 0; attempts < 50; attempts++) {
       const start = message.indexOf(open, searchFrom);
       if (start === -1) return null;
       const end = this._findMatchingBracket(message, start, open, close);
       if (end !== -1) return { start, text: message.slice(start, end + 1) };
       searchFrom = start + 1;
     }
+    return null;
   }
 
   /**

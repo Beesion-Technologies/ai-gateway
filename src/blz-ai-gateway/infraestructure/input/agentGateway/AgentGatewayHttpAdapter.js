@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('AgentGatewayHttpAdapter');
+const SafeServer = require('../SafeServer.js');
 
-const fs   = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');   // npm i js-yaml
 const Hapi = require('@hapi/hapi');
@@ -400,8 +400,7 @@ module.exports = class AgentGatewayHttpAdapter {
       path: '/swagger.json',
       handler: (req, h) => {
         try {
-          const raw  = fs.readFileSync(specPath, 'utf8');
-          const spec = yaml.load(raw);
+          const spec = SafeServer.spec(specPath);
           return h.response(spec).type('application/json');
         } catch (err) {
           return h.response({ error: `Cannot load spec: ${err.message}` }).code(500);

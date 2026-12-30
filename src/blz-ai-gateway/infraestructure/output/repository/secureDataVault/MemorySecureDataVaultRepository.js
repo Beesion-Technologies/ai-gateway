@@ -23,7 +23,12 @@ class MemorySecureDataVaultRepository extends ISecureDataVaultRepository {
     }
 
     async save(scopeId, payload, ttlSeconds) {
-        this._store.set(scopeId, { payload, expiresAt: Date.now() + ttlSeconds * 1000 });
+        const now = Date.now();
+        if (now >= (this._nextSweep ?? 0)) {
+            this._nextSweep = now + 60000;
+            for (const [id, e] of this._store) if (e.expiresAt <= now) this._store.delete(id);
+        }
+        this._store.set(scopeId, { payload, expiresAt: now + ttlSeconds * 1000 });
     }
 
     async delete(scopeId) { this._store.delete(scopeId); }

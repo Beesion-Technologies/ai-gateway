@@ -113,7 +113,17 @@ module.exports = class SecureDataPolicyService {
      * @returns {Promise<{ policy, filterChain, surrogateGenerator, ref, selfTest }|null>} null = protection off.
      */
     async resolve(metadata = {}, context = {}) {
-        if (this._now() - this._checkedAt >= this._refreshMs) await this.refresh();
+        if (this._now() - this._checkedAt >= this._refreshMs) {
+            const refreshing = this.refresh();
+            // A store that doesn't answer holds the calls 2 s at most, once; then they go on with the policy
+            // this replica knew, which stays in force.
+            const wait = 2000 - (Date.now() - this._refreshStartedAt);
+            if (wait > 0) {
+                let timer;
+                await Promise.race([refreshing, new Promise(resolve => { timer = setTimeout(resolve, wait); })]);
+                clearTimeout(timer);
+            }
+        }
         const ref = context.ref ?? await this._tenantRef(metadata) ?? this._defaultRef();
         if (!ref) return null;
         return (await this._entry(ref)).runtime;
@@ -122,6 +132,7 @@ module.exports = class SecureDataPolicyService {
     /** Re-reads the default assignment, forgets cached Tenant assignments, re-runs local tests that failed or whose cases changed. */
     async refresh() {
         if (!this._refreshing) {
+            this._refreshStartedAt = Date.now();
             this._refreshing = (async () => {
                 try {
                     const stored = await this._repository.get();

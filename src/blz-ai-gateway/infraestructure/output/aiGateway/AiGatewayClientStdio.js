@@ -74,8 +74,17 @@ module.exports = class AiGatewayClientStdio {
             this._process = spawn(this._command, _args, { stdio: ['pipe', 'pipe', 'inherit'], env, cwd });
             this._rl = readline.createInterface({ input: this._process.stdout, terminal: false, crlfDelay: Infinity });
             this._rl.on('line', (line) => this._onLine(line));
-            this._process.on('error', (err) => { log.error('process error', { err }); this._rejectAll(err.message); });
-            this._process.on('exit', (code) => { log.warn(`process exited with code ${code}`, { code }); this._rejectAll(`Process exited with code ${code}`); this._process = null; this._cleanupTmpNpmrc(); });
+            const child = this._process;
+            // Only for the child in use: a late event of the previous one says nothing about the new one.
+            const ended = (reason) => {
+                if (this._process !== child) return;
+                this._process = null;
+                this._rejectAll(reason);
+                this._cleanupTmpNpmrc();
+            };
+            child.on('error', (err) => { log.error('process error', { err }); ended(err.message); }); // e.g. it could not be started
+            child.stdin.on('error', (err) => ended(err.message)); // it closed its input or died: without a listener this ends the gateway
+            child.on('exit', (code) => { log.warn(`process exited with code ${code}`, { code }); ended(`Process exited with code ${code}`); });
         } catch (err) {
             this._process = null; this._cleanupTmpNpmrc(); throw err;
         }
@@ -117,6 +126,7 @@ module.exports = class AiGatewayClientStdio {
         const trimmed = line.trim();
         if (!trimmed) return;
         let msg; try { msg = JSON.parse(trimmed); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
         const pending = this._pending.get(msg.id);
         if (!pending) return;
         clearTimeout(pending.timer); this._pending.delete(msg.id);

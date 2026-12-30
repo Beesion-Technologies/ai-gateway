@@ -23,7 +23,16 @@ module.exports = class MemoryCounterStore extends ICounterStore {
         return entry.value;
     }
 
+    /** Keys carry their time window: the expired ones are never asked for again. */
+    _sweep() {
+        const now = this._now();
+        if (now < (this._nextSweep ?? 0)) return;
+        this._nextSweep = now + 60000;
+        for (const [key, e] of this._values) if (e.expiresAt !== null && e.expiresAt <= now) this._values.delete(key);
+    }
+
     _write(key, value, ttlSeconds) {
+        this._sweep();
         const existing = this._values.get(key);
         const expiresAt = existing && existing.expiresAt !== null && existing.expiresAt > this._now()
             ? existing.expiresAt

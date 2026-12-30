@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('AiGatewayHttpAdapter');
+const SafeServer = require('../SafeServer.js');
 
-const fs   = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');   // npm i js-yaml
 
@@ -215,9 +215,10 @@ module.exports = class AiGatewayHttpAdapter {
   async start() {
     // X-Api-Key on top of hapi's default CORS headers: browsers (e.g. the management UI's LLM test)
     // call /v1/… with a personal API key, like an external system (account-apikey adapter).
-    this._server = Hapi.server({ port: this._port, host: this._host, ...(this._tls ? { tls: this._tls } : {}), routes: { cors: { additionalHeaders: ['X-Api-Key', 'X-Request-Id', 'X-Gateway-Cache', 'X-Session-Id', 'X-Parent-Session-Id', 'X-Memory-Top-K'], exposedHeaders: ['X-Request-Id', 'X-Gateway-Cache', 'X-Gateway-Model', 'X-Gateway-Provider'] } } });
+    this._server = Hapi.server({ port: this._port, host: this._host, ...(this._tls ? { tls: this._tls } : {}), routes: { payload: { maxBytes: SafeServer.MAX_MESSAGE_BYTES }, cors: { additionalHeaders: ['X-Api-Key', 'X-Request-Id', 'X-Gateway-Cache', 'X-Session-Id', 'X-Parent-Session-Id', 'X-Memory-Top-K'], exposedHeaders: ['X-Request-Id', 'X-Gateway-Cache', 'X-Gateway-Model', 'X-Gateway-Provider'] } } });
     // Correlation id per request (X-Request-Id in/out) — must precede every route().
     HapiRequestContext.install(this._server, { transport: 'http' });
+    SafeServer.setTimeouts(this._server.listener); // longer than a balancer's idle time (60 s), or it reuses a closed connection
     this._registerAuth();
     this._registerRoutes();
     await this._server.start();
@@ -1289,8 +1290,7 @@ module.exports = class AiGatewayHttpAdapter {
       path: '/swagger.json',
       handler: (req, h) => {
         try {
-          const raw  = fs.readFileSync(specPath, 'utf8');
-          const spec = yaml.load(raw);
+          const spec = SafeServer.spec(specPath);
           return h.response(spec).type('application/json');
         } catch (err) {
           return h.response({ error: `Cannot load spec: ${err.message}` }).code(500);
@@ -1444,7 +1444,7 @@ module.exports = class AiGatewayHttpAdapter {
     const send = (event, data) => out.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     const writer = OpenAiResponses.streamWriter(OpenAiResponses.context(mapped.model, mapped.echo), send);
     let aborted = false;
-    req.raw.req.once('close', () => { aborted = true; events.return?.().catch(() => {}); });
+    req.raw.res.once('close', () => { aborted = true; events.return?.().catch(() => {}); });
 
     (async () => {
       try {
@@ -1494,7 +1494,7 @@ module.exports = class AiGatewayHttpAdapter {
     const send = (event, data) => out.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     const writer = Anthropic.streamWriter(Anthropic.context(mapped.model), send);
     let aborted = false;
-    req.raw.req.once('close', () => { aborted = true; events.return?.().catch(() => {}); });
+    req.raw.res.once('close', () => { aborted = true; events.return?.().catch(() => {}); });
 
     (async () => {
       try {
@@ -1555,7 +1555,7 @@ module.exports = class AiGatewayHttpAdapter {
     const out = new PassThrough();
     const send = (data) => out.write(`data: ${JSON.stringify(data)}\n\n`);
     let aborted = false;
-    req.raw.req.once('close', () => { aborted = true; events.return?.().catch(() => {}); });
+    req.raw.res.once('close', () => { aborted = true; events.return?.().catch(() => {}); });
 
     (async () => {
       const streamedTools = new Set();

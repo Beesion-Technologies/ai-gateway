@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { withRetry, isTransientError, isUndeliveredError } = require('../../../../shared/RetryPolicy.js');
 
 /**
  * AgentHttpClient — A2A protocol client over plain HTTP.
@@ -123,7 +123,8 @@ module.exports = class AgentHttpClient {
   // agent server pod restarting mid-request. 4xx application errors are not
   // retried.
   async _request(method, path, body) {
-    return withRetry(() => this._requestOnce(method, path, body), { retries: 2, isRetryable: isTransientError });
+    const creates = method === 'POST' && /^\/tasks\/(send|[^/]+\/reply)$/.test(path); // sent twice = done twice
+    return withRetry(() => this._requestOnce(method, path, body), { retries: 2, isRetryable: creates ? isUndeliveredError : isTransientError });
   }
 
   async _requestOnce(method, path, body) {
@@ -139,26 +140,25 @@ module.exports = class AgentHttpClient {
       init.body = JSON.stringify(body);
     }
 
-    let res;
     try {
-      res = await fetch(`${this._base}${path}`, init);
+      const res = await fetch(`${this._base}${path}`, init);
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        const err = new Error(`AgentHttpClient HTTP ${res.status} ${res.statusText}: ${method} ${path}${text ? ` — ${text}` : ''}`);
+        err.status = res.status;
+        throw err;
+      }
+
+      // 204 No Content — return null instead of trying to parse an empty body
+      if (res.status === 204) return null;
+
+      return await res.json();
     } catch (err) {
       if (err.name === 'AbortError') throw new Error(`AgentHttpClient request timeout (${this._timeout}ms): ${method} ${path}`);
       throw err;
     } finally {
-      clearTimeout(tid);
+      clearTimeout(tid); // after the whole answer is read
     }
-
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      const err = new Error(`AgentHttpClient HTTP ${res.status} ${res.statusText}: ${method} ${path}${text ? ` — ${text}` : ''}`);
-      err.status = res.status;
-      throw err;
-    }
-
-    // 204 No Content — return null instead of trying to parse an empty body
-    if (res.status === 204) return null;
-
-    return res.json();
   }
 };

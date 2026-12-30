@@ -4,7 +4,7 @@
 
 const axios = require('axios');
 const UpstreamError = require('../../../application/helper/UpstreamError.js');
-const { wrapAxiosWithRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { wrapAxiosWithRetry, isRepeatableRequestError } = require('../../../../shared/RetryPolicy.js');
 
 /**
  * McpGatewayHttpClient — HTTP client for McpGatewayHttpAdapter.
@@ -30,7 +30,7 @@ module.exports = class McpGatewayHttpClient {
     // Retries up to twice (3 attempts total) on network errors/5xx — e.g. the
     // target mcp-gateway peer restarting mid-request. 4xx application errors
     // are not retried.
-    this._client = wrapAxiosWithRetry(axios.create({ timeout: 0 }), { retries: 2, isRetryable: isTransientError });
+    this._client = wrapAxiosWithRetry(axios.create({ timeout: 120000 }), { retries: 2, isRetryable: isRepeatableRequestError });
   }
 
   // ─── Connections ───────────────────────────────────────────────────────────
