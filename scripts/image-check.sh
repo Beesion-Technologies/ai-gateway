@@ -2,11 +2,14 @@
 # Copyright The Beesion AI Gateway Authors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Starts an ai-gateway image with everything in memory, and checks that it answers and stops cleanly.
-# Usage: scripts/image-check.sh <image>       Environment: CONTAINER_CLI (docker)
+# Starts one of the Node.js images, without any other service, and checks that it answers and stops cleanly.
+# ai-gateway keeps everything in memory. The other two need MongoDB and Redis to work, so this does not
+# check what they do with them.
+# Usage: scripts/image-check.sh <server> <image>       Environment: CONTAINER_CLI (docker)
 set -euo pipefail
 
-image=${1:?usage: image-check.sh <image>}
+server=${1:?usage: image-check.sh <server> <image>}
+image=${2:?usage: image-check.sh <server> <image>}
 cli=${CONTAINER_CLI:-docker}
 dir=$(mktemp -d)
 id=
@@ -21,7 +24,10 @@ fail() {
   exit 1
 }
 
-cat > "$dir/gateway.config.yaml" <<'YAML'
+case "$server" in
+  ai-gateway)
+    port=5011 path=/health/ready
+    cat > "$dir/gateway.config.yaml" <<'YAML'
 telemetry: { adapter: noop }
 persistence:
   usecases:
@@ -37,22 +43,61 @@ persistence:
 transports:
   http: { port: 5011, host: 0.0.0.0 }
 YAML
+    ;;
+  agent-server)
+    port=4011 path=/health/live
+    cat > "$dir/agent-server.config.yaml" <<'YAML'
+gateway: { transport: httpsse, host: 127.0.0.1, port: 5012, name: check, username: check, password: check }
+persistence:
+  usecases:
+    agent: { adapter: mongodb, collection: AgentConfigs }
+    task:  { adapter: redis, prefix: "agent:tasks:" }
+    state: { adapter: redis, prefix: "agent:state:" }
+  connections:
+    mongodb: { url: "mongodb://127.0.0.1:27017/check", databaseName: check, ssl: false }
+    redis:   { host: 127.0.0.1, port: 6379 }
+transports:
+  http: { port: 4011, host: 0.0.0.0 }
+YAML
+    ;;
+  mcp-restserver)
+    port=3011 path=/health/live
+    cat > "$dir/mcp-restserver.config.yaml" <<'YAML'
+persistence:
+  usecases:
+    service:  { adapter: mongodb, collection: McpServices }
+    tool:     { adapter: mongodb, collection: McpTools }
+    prompt:   { adapter: mongodb, collection: McpPrompts }
+    resource: { adapter: mongodb, collection: McpResources }
+    session:  { adapter: redis, prefix: "mcp:sessions:" }
+  connections:
+    mongodb: { url: "mongodb://127.0.0.1:27017/check", databaseName: check, ssl: false }
+    redis:   { host: 127.0.0.1, port: 6379 }
+transports:
+  http: { port: 3011, host: 0.0.0.0 }
+YAML
+    ;;
+  *)
+    echo "image-check: unknown server: $server" >&2
+    exit 1
+    ;;
+esac
 chmod 755 "$dir"
-chmod 644 "$dir/gateway.config.yaml"
+chmod 644 "$dir"/*.yaml
 
 # The port of the host is a free one, only on the loopback interface.
-id=$("$cli" run -d -p 127.0.0.1::5011 -v "$dir:/config:ro" "$image")
-address=$("$cli" port "$id" 5011/tcp | head -n 1)
+id=$("$cli" run -d -p "127.0.0.1::$port" -v "$dir:/config:ro" "$image")
+address=$("$cli" port "$id" "$port/tcp" | head -n 1)
 
 for _ in $(seq 30); do
-  if curl -fsS --max-time 2 "http://$address/health/ready" >/dev/null 2>&1; then
+  if curl -fsS --max-time 2 "http://$address$path" >/dev/null 2>&1; then
     "$cli" stop -t 10 "$id" >/dev/null
     code=$("$cli" inspect -f '{{.State.ExitCode}}' "$id")
     [[ "$code" == 0 ]] || fail "it exited with code $code when stopped"
-    echo "image-check: ok — $image"
+    echo "image-check: ok — $server ($image)"
     exit 0
   fi
   [[ "$("$cli" inspect -f '{{.State.Running}}' "$id")" == true ]] || fail 'the container stopped'
   sleep 1
 done
-fail 'it did not answer /health/ready in 30 seconds'
+fail "it did not answer $path in 30 seconds"

@@ -21,7 +21,7 @@ docker run \
   -e MONGODB_CONNECTION='{"url":"mongodb://mongo:27017/ai","databaseName":"ai","ssl":false}' \
   -e REDIS_CONNECTION='{"host":"redis","port":6379}' \
   -p 4011:4011 -p 4012:4012 -p 4013:4013 \
-  localhost/bee-agent-server:2.0.0-rc.1
+  beesionllc/agent-server:2.0.0-rc.1
 ```
 
 ## API documentation

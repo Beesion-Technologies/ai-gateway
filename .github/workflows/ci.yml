@@ -92,6 +92,7 @@ jobs:
     env:
       CONTAINER_CLI: docker
       IMAGES_TAG: ci
+      IMAGE: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,8 +103,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run images:build -- "$IMAGE"
-        env:
-          IMAGE: ${{ matrix.image }}
-      - name: Check that the image starts
-        if: matrix.image == 'ai-gateway'
-        run: scripts/image-check.sh localhost/bee-ai-gateway:ci
+      - run: scripts/image-check.sh "$IMAGE" "localhost/bee-$IMAGE:ci"
