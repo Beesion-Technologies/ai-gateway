@@ -1,5 +1,5 @@
-# Publishes to npmjs.org and to Docker Hub (beesionllc/ai-gateway) when a version tag (v1.2.3 or
-# v1.2.3-rc.1) is pushed.
+# Publishes to npmjs.org and to Docker Hub (the Node.js images: beesionllc/ai-gateway, agent-server and
+# mcp-restserver) when a version tag (v1.2.3 or v1.2.3-rc.1) is pushed.
 #
 # npm: it uses the secret BEESION_NPM_TOKEN of the "npm" environment, because npm only allows Trusted Publishing
 # (OIDC, without a token) for a package that already exists. Once it is configured in npm, delete the secret
@@ -7,7 +7,8 @@
 # The publish job waits for the approval configured in the "npm" environment.
 #
 # Docker Hub: the "docker" environment has the variable DOCKERHUB_USERNAME and the secret
-# BEESION_DOCKERHUB_TOKEN, an access token with permission to write in beesionllc/ai-gateway.
+# BEESION_DOCKERHUB_TOKEN, an access token with permission to write in the three
+# repositories.
 name: Release
 
 on:
@@ -87,15 +88,19 @@ jobs:
           npm publish ./release/*.tgz --access public --provenance="$provenance" --tag "$tag"
 
   image:
-    name: Publish to Docker Hub
+    name: Publish to Docker Hub (${{ matrix.image }})
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: docker
+    strategy:
+      fail-fast: false # each image can be published again on its own
+      matrix:
+        image: [ai-gateway, agent-server, mcp-restserver]
     env:
       CONTAINER_CLI: docker
       IMAGES_TAG: build
-      REPOSITORY: beesionllc/ai-gateway
+      IMAGE: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,8 +110,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run images:build -- ai-gateway
-      - run: scripts/image-check.sh localhost/bee-ai-gateway:build
+      - run: npm run images:build -- "$IMAGE"
+      - run: scripts/image-check.sh "$IMAGE" "localhost/bee-$IMAGE:build"
       # Pushes the exact image that was checked. The credentials are only available in this step.
       # Pre-releases do not become the default version.
       - name: Push
@@ -117,8 +122,8 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
           docker login --username "$DOCKERHUB_USERNAME" --password-stdin <<< "$DOCKERHUB_TOKEN"
           for name in "${GITHUB_REF_NAME#v}" "$tag"; do
-            docker tag localhost/bee-ai-gateway:build "$REPOSITORY:$name"
-            docker push "$REPOSITORY:$name"
+            docker tag "localhost/bee-$IMAGE:build" "beesionllc/$IMAGE:$name"
+            docker push "beesionllc/$IMAGE:$name"
           done
           docker logout
 

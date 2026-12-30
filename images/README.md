@@ -8,9 +8,11 @@
 | [`ai-presidio/`](ai-presidio/README.md) | `bee-ai-presidio` | `VERSION` plus the language: `-es`, `-pt`, `-en` |
 | [`ai-moondream/`](ai-moondream/README.md) | `bee-ai-moondream` | `VERSION` |
 
-Each release publishes `ai-gateway` to Docker Hub as
-[`beesionllc/ai-gateway`](https://hub.docker.com/r/beesionllc/ai-gateway), for `linux/amd64`. Its tags are the version,
-and `latest` (or `next`, for a pre-release). The other images are not published yet: build them from this repository.
+Each release publishes the Node.js images to Docker Hub, for `linux/amd64`:
+[`beesionllc/ai-gateway`](https://hub.docker.com/r/beesionllc/ai-gateway),
+[`beesionllc/agent-server`](https://hub.docker.com/r/beesionllc/agent-server) and
+[`beesionllc/mcp-restserver`](https://hub.docker.com/r/beesionllc/mcp-restserver). Their tags are the version, and `latest`
+(or `next`, for a pre-release). The Python images are not published yet: build them from this repository.
 
 ## Commands
 
