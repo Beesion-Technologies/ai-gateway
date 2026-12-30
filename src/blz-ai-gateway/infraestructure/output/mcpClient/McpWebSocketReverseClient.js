@@ -6,6 +6,31 @@ const log = require('../../../application/helper/Log.js').get('McpWebSocketRever
 const { randomUUID } = require('crypto');
 const ForbiddenError = require('../../../application/helper/ForbiddenError.js');
 
+/** The calls waiting for an answer on each session's socket: one listener per socket, however many calls. */
+const sockets = new WeakMap(); // ws → Map(id → { resolve, reject, timer })
+
+function pendingOf(ws) {
+    if (sockets.has(ws)) return sockets.get(ws);
+    const pending = new Map();
+    sockets.set(ws, pending);
+    const take = (id) => {
+        const call = pending.get(id);
+        if (call) { clearTimeout(call.timer); pending.delete(id); }
+        return call;
+    };
+    ws.on('message', (raw) => {
+        if (!pending.size) return;
+        let msg;
+        try { msg = JSON.parse(raw.toString()); } catch { return; }
+        const call = msg && typeof msg === 'object' ? take(msg.id) : null;
+        if (!call) return;
+        if (msg.error) call.reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
+        else call.resolve(msg.result);
+    });
+    ws.on('close', () => { for (const id of [...pending.keys()]) take(id).reject(new Error('[McpWebSocketReverseClient] the session was closed')); });
+    return pending;
+}
+
 /**
  * McpWebSocketReverseClient — MCP client for websocket-reverse connections.
  *
@@ -52,7 +77,6 @@ module.exports = class McpWebSocketReverseClient {
         this._sessionService = sessionService;
         this._sessionId      = metadata?.origin?.sessionId ?? null;
         this._timeout        = timeout;
-        this._pending        = new Map();   // requestId → { resolve, reject, timer }
     }
 
     get isConnected()  { return true; }
@@ -192,31 +216,13 @@ module.exports = class McpWebSocketReverseClient {
             // instance (and a fresh counter) on every call, and concurrent calls in
             // the same turn share the same underlying ws — a UUID can't collide.
             const id  = randomUUID();
+            const pending = pendingOf(ws);
             const tid = setTimeout(() => {
-                ws.removeListener('message', onMessage);
-                this._pending.delete(id);
+                pending.delete(id);
                 reject(new Error(`[McpWebSocketReverseClient] Timeout (${this._timeout}ms): ${method} session=${session.sessionId}`));
             }, this._timeout);
 
-            this._pending.set(id, { resolve, reject, timer: tid });
-
-            const onMessage = (raw) => {
-                let msg;
-                try { msg = JSON.parse(raw.toString()); } catch { return; }
-                log.debug(`← msg.id=${msg.id} waiting=${id}`);
-                if (msg.id !== id) return;
-
-                ws.removeListener('message', onMessage);
-                const pending = this._pending.get(id);
-                if (!pending) return;
-                clearTimeout(pending.timer);
-                this._pending.delete(id);
-
-                if (msg.error) reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
-                else resolve(msg.result);
-            };
-
-            ws.on('message', onMessage);
+            pending.set(id, { resolve, reject, timer: tid });
             ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
         });
     }

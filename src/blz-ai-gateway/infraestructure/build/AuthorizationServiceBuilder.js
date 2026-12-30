@@ -14,6 +14,6 @@ module.exports = class AuthorizationServiceBuilder {
         if (!dbPrefix) throw new Error('dbPrefix is required to build AuthorizationService');
         const gf = factory ?? new GatewayFactory(config);
         const authorizationRepository = gf.buildAuthorizationRepository();
-        return new AuthorizationService(authorizationRepository);
+        return new AuthorizationService(authorizationRepository, { cacheMs: gf.accessCacheMs });
     }
 };

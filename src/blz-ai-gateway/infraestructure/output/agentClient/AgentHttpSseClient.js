@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const { EventSource } = require('eventsource');
-const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { withRetry, isTransientError, isUndeliveredError } = require('../../../../shared/RetryPolicy.js');
+
+/** Sent twice = done twice: repeated only when they never arrived. */
+const SIDE_EFFECTS = new Set(['tasks.send', 'tasks.reply']);
 
 /**
  * AgentHttpSseClient — A2A protocol client over HTTP + Server-Sent Events (SSE).
@@ -160,12 +163,17 @@ module.exports = class AgentHttpSseClient {
   async _rpc(method, params = {}, timeout) {
     return withRetry(
       () => this._rpcOnce(method, params, timeout),
-      { retries: 2, isRetryable: isTransientError, beforeRetry: () => this._reconnect() }
+      { retries: 2, isRetryable: SIDE_EFFECTS.has(method) ? isUndeliveredError : isTransientError, beforeRetry: (err) => this._reconnect(err) }
     );
   }
 
-  async _reconnect() {
-    await this.close();
+  /**
+   * Opens the channel again, unless a retry of another call already did: the channel is shared, and closing
+   * it because of one call's HTTP error would lose the answers the others are waiting for.
+   */
+  async _reconnect(err) {
+    if (this._es && (/HTTP 5\d\d/.test(err?.message || '') || (err?.postUrl && err.postUrl !== this._postUrl))) return;
+    if (this._es) this._onSseClose();
     await this.connect();
   }
 
@@ -174,6 +182,7 @@ module.exports = class AgentHttpSseClient {
 
     return new Promise(async (resolve, reject) => {
       if (!this._postUrl) return reject(new Error('AgentHttpSseClient not connected'));
+      const postUrl = this._postUrl;
 
       const id = ++this._requestId;
       const ms = timeout ?? this._timeout;
@@ -186,7 +195,7 @@ module.exports = class AgentHttpSseClient {
 
       // POST the JSON-RPC request — response arrives via the SSE channel
       try {
-        const res = await fetch(this._postUrl, {
+        const res = await fetch(postUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...this._headers },
           body: JSON.stringify({ id, method, params })
@@ -195,7 +204,7 @@ module.exports = class AgentHttpSseClient {
           clearTimeout(tid);
           this._pending.delete(id);
           const body = await res.json().catch(() => null);
-          reject(new Error(`AgentHttpSseClient HTTP ${res.status}: ${method}${body?.error ? ` — ${body.error}` : ''}`));
+          reject(Object.assign(new Error(`AgentHttpSseClient HTTP ${res.status}: ${method}${body?.error ? ` — ${body.error}` : ''}`), { postUrl }));
         }
       } catch (err) {
         clearTimeout(tid);
@@ -208,6 +217,7 @@ module.exports = class AgentHttpSseClient {
   _onSseMessage(e) {
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
 
     const pending = this._pending.get(msg.id);
     if (!pending) return;
@@ -221,6 +231,7 @@ module.exports = class AgentHttpSseClient {
   }
 
   _onSseClose() {
+    this._es?.close(); // or it goes on reconnecting by itself
     for (const { reject, timer } of this._pending.values()) {
       clearTimeout(timer);
       reject(new Error('AgentHttpSseClient connection closed unexpectedly'));

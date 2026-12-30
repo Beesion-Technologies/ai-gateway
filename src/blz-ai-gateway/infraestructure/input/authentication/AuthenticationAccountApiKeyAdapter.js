@@ -57,6 +57,7 @@ module.exports = class AuthenticationAccountApiKeyAdapter extends Authentication
     const credentialId = resolved.credentialId ?? `ak_${crypto.createHash('sha256').update(presented).digest('hex').slice(0, 12)}`;
     const principal = { sub: resolved.username, roles: [], credentialId };
     if (resolved.scopes) principal.scopes = resolved.scopes;
+    if (resolved.rolesLimited) principal.rolesLimited = true;
     // Keycloak's shape: where IdentityResolver reads the roles of every principal.
     if (resolved.roles?.length) {
       principal.roles = resolved.roles;

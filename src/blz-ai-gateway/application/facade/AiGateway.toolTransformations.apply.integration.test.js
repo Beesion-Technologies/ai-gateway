@@ -126,8 +126,12 @@ describe('MCP tool transformations applied — real wiring', () => {
     test('callable listing: grants on the original names, transformed view, pages over what is visible', async () => {
         const { aiGateway } = await buildGateway();
         const pages = [];
-        for (let offset = 0; offset < 4; offset += 2) pages.push(await aiGateway.mcpSearchCallableTools({ limit: 2, offset }, juan));
-        expect(pages.map(p => [p.tools.length, p.total])).toEqual([[2, 4], [2, 4]]);
+        let after = null;
+        do {
+            pages.push(await aiGateway.mcpSearchCallableTools({ limit: 2, after }, juan));
+            after = pages.at(-1).next;
+        } while (after);
+        expect(pages.every(p => p.tools.length > 0 && p.tools.length <= 2)).toBe(true);
         expect(pages.flatMap(names).sort()).toEqual(['consultar_deudas', 'debts__expired', 'debts__payDebt', 'debts__plain']);
         expect((await aiGateway.mcpSearchCallableTools({}, { origin: { username: 'juan', roles: [] } })).tools).toEqual([]);
     });

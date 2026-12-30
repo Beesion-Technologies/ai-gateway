@@ -50,11 +50,20 @@ async function main() {
 
   const shutdown = (signal) => {
     console.log(`[entrypoint] Received ${signal}, shutting down`);
-    process.exit(0);
+    process.exit(process.exitCode ?? 0);
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
+
+// Last resort, for an error nobody handled: one request's failed promise must not end the calls of everybody
+// else. After an exception the state is unknown: it ends, in order, and the orchestrator starts another one.
+process.on('unhandledRejection', (err) => console.error('[entrypoint] Unhandled rejection:', err));
+process.on('uncaughtException', (err) => {
+  console.error('[entrypoint] Uncaught exception, shutting down:', err);
+  process.exitCode = 1;
+  if (!process.emit('SIGTERM')) process.exit(1);
+});
 
 main().catch(err => {
   console.error('[entrypoint] Fatal error:', err);

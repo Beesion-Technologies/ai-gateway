@@ -9,7 +9,7 @@
  *     defaults:
  *       retry:     { attempts: 2, baseMs: 500, maxMs: 8000, maxRetryAfterMs: 20000, retryOn: [429, 502, 503, 504] }
  *       timeoutMs: 600000            # stream: bounds the wait for the first event
- *       streamIdleTimeoutMs: 60000   # stream: max gap between events once it started (default: none)
+ *       streamIdleTimeoutMs: 60000   # stream: max gap between events once it started (default: 120000)
  *     policies:                   # per model id or per LLM (adapter id); model wins
  *       claude-opus-4-6: { timeoutMs: 300000 }
  *       OpenAI:          { retry: { attempts: 1 } }
@@ -24,6 +24,7 @@
  */
 const DEFAULT_RETRY = Object.freeze({ attempts: 2, baseMs: 500, maxMs: 8000, maxRetryAfterMs: 20000, retryOn: [429, 502, 503, 504] });
 const DEFAULT_TIMEOUT_MS = 600000; // the provider SDKs' own default (10 min)
+const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 120000; // a provider that goes silent mid-answer must not hold the call forever
 const NEVER_RETRY = new Set(['PROVIDER_AUTH_FAILED', 'PROVIDER_REJECTED_REQUEST']);
 
 function invalid(message) {
@@ -70,7 +71,7 @@ module.exports = class LlmRetryPolicy {
         this._defaults = {
             retry: { ...DEFAULT_RETRY, ...normalizeRetry(routing?.defaults?.retry, 'defaults') },
             timeoutMs: normalizeTimeout(routing?.defaults?.timeoutMs, 'defaults') ?? DEFAULT_TIMEOUT_MS,
-            streamIdleTimeoutMs: normalizeIdle(routing?.defaults?.streamIdleTimeoutMs, 'defaults') ?? null,
+            streamIdleTimeoutMs: normalizeIdle(routing?.defaults?.streamIdleTimeoutMs, 'defaults') ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS,
         };
         this._policies = new Map();
         for (const [name, raw] of Object.entries(routing?.policies ?? {})) {

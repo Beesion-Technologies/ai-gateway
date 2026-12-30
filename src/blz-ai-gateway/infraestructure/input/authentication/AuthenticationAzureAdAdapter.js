@@ -84,7 +84,7 @@ module.exports = class AuthenticationAzureAdAdapter extends AuthenticationJwtBas
   // ─── Metadata resolution ───────────────────────────────────────────────────
 
   async _resolveMetadata() {
-    const res = await fetch(this._metaUrl);
+    const res = await fetch(this._metaUrl, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error(`failed to fetch Entra ID OIDC metadata: ${res.status}`);
     const meta     = await res.json();
     this._jwksUrl  = meta.jwks_uri;

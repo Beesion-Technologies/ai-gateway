@@ -40,6 +40,25 @@ class MemoryDocumentRepository extends IDocumentRepository {
             .map(e => ({ ...e }));
     }
 
+    /** Names of the documents in use (not deleted nor disabled), sorted. */
+    async listNames({ connection, domains } = {}) {
+        return [...this._store.values()]
+            .filter(e => e.annotations?.enabled !== false && !e.annotations?.deleted)
+            .filter(e => !connection || e.annotations?.connection === connection)
+            .filter(e => this._matchesDomain(e, domains))
+            .map(e => e.name).sort();
+    }
+
+    /** The documents with those names, sorted by name, without their schema history. */
+    async getMany(names = []) {
+        return [...new Set(names)].sort().filter(n => this._store.has(n)).map(n => {
+            const { annotations, ...doc } = this._store.get(n);
+            if (!annotations) return doc;
+            const { schemaHistory: _, ...rest } = annotations;
+            return { ...doc, annotations: rest };
+        });
+    }
+
     async list({ connection, cursor, domains } = {}) {
         const page = 100;
         let entries = [...this._store.values()]
@@ -56,7 +75,7 @@ class MemoryDocumentRepository extends IDocumentRepository {
         return { records, nextCursor: hasMore ? Buffer.from(records.at(-1).name).toString('base64') : null };
     }
 
-    async search({ connection, name, description, tags, enabled, domains, limit = 20, offset = 0, view } = {}) {
+    async search({ connection, name, names, description, tags, enabled, domains, limit = 20, offset = 0, view } = {}) {
         // They come as strings from a query string: the MongoDB driver ignores those, and offset + limit concatenates.
         limit = Number(limit) || 20;
         offset = Number(offset) || 0;
@@ -64,6 +83,7 @@ class MemoryDocumentRepository extends IDocumentRepository {
             .filter(x => !x.annotations?.deleted)
             .filter(x => !connection  || x.annotations?.connection === connection)
             .filter(x => enabled === undefined || x.annotations?.enabled === enabled)
+            .filter(x => !names       || names.includes(x.name))
             .filter(x => !name        || x.name?.toLowerCase().includes(name.toLowerCase()))
             .filter(x => !description || x.description?.toLowerCase().includes(description.toLowerCase()))
             .filter(x => !tags?.length || tags.every(t => x.tags?.includes(t)))
@@ -71,8 +91,13 @@ class MemoryDocumentRepository extends IDocumentRepository {
             .sort((a, b) => a.name.localeCompare(b.name));
         const total = entries.length;
         const items = entries.slice(offset, offset + limit)
-            .map(x => view === 'simple' ? { name: x.name, description: x.description } : x);
+            .map(x => view === 'simple' ? { name: x.name, ...(x.uri ? { uri: x.uri } : {}), description: x.description, ...this._simpleAnnotations(x) } : x);
         return { items, total, limit, offset };
+    }
+
+    _simpleAnnotations({ annotations: { enabled, connection } = {} }) {
+        const annotations = { ...(enabled === undefined ? {} : { enabled }), ...(connection === undefined ? {} : { connection }) };
+        return Object.keys(annotations).length ? { annotations } : {};
     }
 
     /**

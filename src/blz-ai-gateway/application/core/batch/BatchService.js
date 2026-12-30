@@ -217,7 +217,10 @@ module.exports = class BatchService {
                 const byId = new Map(active.map(b => [b.id, b]));
                 const items = await this._repo.claimItems([...byId.keys()], { now, leaseMs: this._leaseMs, workerId: this._workerId, limit: free });
                 for (const item of items) {
-                    const p = this._run(byId.get(item.batchId), item).finally(() => { this._inflight.delete(p); this.kick(); });
+                    const p = this._run(byId.get(item.batchId), item)
+                        // The store failed while the line was saved: its lease expires and it is claimed again.
+                        .catch(err => log.warn(`batch item ${item.id} not saved: ${err.message}`))
+                        .finally(() => { this._inflight.delete(p); this.kick(); });
                     this._inflight.add(p);
                 }
             }

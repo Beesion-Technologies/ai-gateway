@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('AiGatewayWebSocketAdapter');
-const fs     = require('fs');
 const path   = require('path');
 const yaml   = require('js-yaml');   // npm i js-yaml
 const https = require('https');
+const SafeServer = require('../SafeServer.js');
 const TransportSecurity = require('../TransportSecurity.js');
 const http   = require('http');
 const { randomUUID } = require('crypto');
@@ -66,18 +66,17 @@ module.exports = class AiGatewayWebSocketAdapter {
 
     async start() {
         this._httpServer = this._tls
-            ? https.createServer(this._tls, (req, res) => this._handleHttp(req, res))
-            : http.createServer((req, res) => this._handleHttp(req, res));
-        this._wss        = new WebSocketServer({ noServer: true });
+            ? https.createServer(this._tls, SafeServer.request((req, res, url) => this._handleHttp(req, res, url)))
+            : http.createServer(SafeServer.request((req, res, url) => this._handleHttp(req, res, url)));
+        this._wss        = new WebSocketServer({ noServer: true, maxPayload: SafeServer.MAX_MESSAGE_BYTES });
+        this._stopKeepAlive = SafeServer.keepAlive(this._wss);
 
         this._wss.on('connection', (ws, req) => {
             if (ws._isSession) this._handleSessionConnection(ws, req);
             else               this._handleConnection(ws, req);
         });
 
-        this._httpServer.on('upgrade', async (req, socket, head) => {
-            const url = new URL(req.url, `http://${req.headers.host}`);
-
+        this._httpServer.on('upgrade', SafeServer.upgrade(async (req, socket, head, url) => {
             // ── /sessions — GatewayClient connections ─────────────────────────
             if (url.pathname === `${this._prefix}/sessions`) {
                 const authResult = await this._authenticateRequest(req);
@@ -114,7 +113,7 @@ module.exports = class AiGatewayWebSocketAdapter {
                 ws._bearer = CallerCredentials.bearerFromHeaders(req.headers);
                 this._wss.emit('connection', ws, req);
             });
-        });
+        }));
 
         await new Promise((resolve, reject) => {
             // listen() never passes an error to its callback (that is the "listening" listener):
@@ -130,8 +129,9 @@ module.exports = class AiGatewayWebSocketAdapter {
 
     async stop() {
         if (!this._wss) return;
-        await new Promise(resolve => this._wss.close(resolve));
-        await new Promise(resolve => this._httpServer.close(resolve));
+        this._stopKeepAlive?.();
+        await SafeServer.closeWebSockets(this._wss);
+        await SafeServer.closeHttp(this._httpServer);
         this._wss        = null;
         this._httpServer = null;
     }
@@ -140,10 +140,9 @@ module.exports = class AiGatewayWebSocketAdapter {
 
     _handleConnection(ws, req) {
         const hostInfo = this._extractHostInfo(req);
-        ws.on('message', async (raw) => {
-            let msg;
-            try { msg = JSON.parse(raw); }
-            catch { ws.send(JSON.stringify({ id: null, error: 'Invalid JSON' })); return; }
+        ws.on('message', SafeServer.listener(async (raw) => {
+            const msg = SafeServer.message(raw);
+            if (!msg) { ws.send(JSON.stringify({ id: null, error: 'Invalid JSON' })); return; }
 
             // Per-call timeout
             const tid = setTimeout(() => {
@@ -152,10 +151,10 @@ module.exports = class AiGatewayWebSocketAdapter {
             }, this._timeout);
 
             const metadata = this._extractMetadata(ws._authResult, msg.metadata, hostInfo, ws._bearer);
-            const response = await this._dispatcher.handle(msg, metadata, { transport: 'websocket' });
-            clearTimeout(tid);
+            let response;
+            try { response = await this._dispatcher.handle(msg, metadata, { transport: 'websocket' }); } finally { clearTimeout(tid); }
             if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(response));
-        });
+        }));
 
         ws.on('error', err => log.error(`ws error: ${err.message}`, { err }));
     }
@@ -180,7 +179,9 @@ module.exports = class AiGatewayWebSocketAdapter {
 
         const session = { sessionId, name, repository: null, solution: null, sourceIp, sourcePort, targetIp, username, roles, podId, connectedAt, ws };
 
-        const registerHandler = async (raw) => {
+        const registerHandler = SafeServer.listener(async (raw) => {
+            clearTimeout(registerTimer);
+            if (ws.readyState !== ws.OPEN) return; // gone before it registered: nothing would remove it
             try {
                 const msg = JSON.parse(raw.toString());
                 if (msg.method === 'session.register') {
@@ -193,6 +194,7 @@ module.exports = class AiGatewayWebSocketAdapter {
 
             // Persist session
             if (this._sessionService) await this._sessionService.saveSession(session);
+            if (ws.readyState !== ws.OPEN) { await this._sessionService?.removeSession(sessionId); return; }
 
             // Confirm to client
             ws.send(JSON.stringify({ method: 'session.registered', params: { sessionId, name: session.name, username, roles } }));
@@ -201,25 +203,27 @@ module.exports = class AiGatewayWebSocketAdapter {
             ws.on('message', (raw2) => this._handleSessionMessage(ws, raw2));
 
             log.info(`session registered: ${session.name} (${sessionId}) user=${username} src=${sourceIp}`);
-        };
+        });
 
         ws.once('message', registerHandler);
 
-        ws.on('close', async () => {
+        ws.on('close', SafeServer.listener(async () => {
+            clearTimeout(registerTimer);
             if (this._sessionService) await this._sessionService.removeSession(sessionId);
             log.info(`session closed: ${sessionId}`);
-        });
+        }));
 
         ws.on('error', err => log.error(`session error ${sessionId}: ${err.message}`, { err, sessionId }));
 
         // Give client 5s to send session.register, otherwise confirm with auto-name
-        setTimeout(() => { if (ws.listenerCount('message') > 0 && ws.listeners('message').includes(registerHandler)) ws.emit('message', '{}'); }, 5000);
+        const registerTimer = setTimeout(() => { if (ws.listenerCount('message') > 0 && ws.listeners('message').includes(registerHandler)) ws.emit('message', '{}'); }, 5000);
     }
 
     _handleSessionMessage(ws, raw) {
         // Handles messages from GatewayClient after registration
         // Future: tools/list, tools/call forwarding
-        let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
+        const msg = SafeServer.message(raw);
+        if (!msg) return;
         if (msg.method === 'session.ping') {
             ws.send(JSON.stringify({ method: 'session.pong', params: { ts: Date.now() } }));
         }
@@ -311,12 +315,10 @@ module.exports = class AiGatewayWebSocketAdapter {
 
     // ─── HTTP ops ──────────────────────────────────────────────────────────────
 
-    async _handleHttp(req, res) {
+    async _handleHttp(req, res, url) {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
         if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-
-        const url = new URL(req.url, `http://${req.headers.host}`);
 
         if (req.method === 'GET' && url.pathname === `${this._prefix}/status`) {
             const p = JSON.stringify(await this._aiGateway.getStatus?.() || { status: 'ok' });
@@ -354,8 +356,7 @@ module.exports = class AiGatewayWebSocketAdapter {
             res.end(p); return;
         }
         try {
-            const raw  = fs.readFileSync(this._asyncapiSpecPath, 'utf8');
-            const spec = yaml.load(raw);
+            const spec = SafeServer.spec(this._asyncapiSpecPath);
             const body = JSON.stringify(spec);
             res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
             res.end(body);

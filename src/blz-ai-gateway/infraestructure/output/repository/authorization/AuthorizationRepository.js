@@ -45,6 +45,7 @@ module.exports = class AuthorizationRepository {
     // ─── Permissions ───────────────────────────────────────────────────────────
 
     async getPermission(name)       { return this._permissions.get(name); }
+    async getPermissions(names)     { return this._permissions.getMany(names); }
     async listPermissions(opts)     { return this._permissions.list(opts); }
     async existsPermission(name)    { return this._permissions.exists(name); }
     async savePermission(perm)      { return this._permissions.save(perm); }
@@ -54,6 +55,7 @@ module.exports = class AuthorizationRepository {
     // ─── Roles ─────────────────────────────────────────────────────────────────
 
     async getRole(name)    { return this._roles.get(name); }
+    async getRoles(names)  { return this._roles.getMany(names); }
     async listRoles()      { return this._roles.list(); }
     async existsRole(name) { return this._roles.exists(name); }
     async saveRole(role)   { return this._roles.save(role); }

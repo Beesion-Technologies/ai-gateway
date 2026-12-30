@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { withRetry, isTransientError, isUndeliveredError } = require('../../../../shared/RetryPolicy.js');
 const mcpEndpoint = require('../../../../shared/McpEndpoint.js');
 
 /**
@@ -123,51 +123,51 @@ module.exports = class McpHttpClient {
 
   // Retries up to twice (3 attempts total) on network errors/5xx — e.g. the
   // target MCP server restarting mid-request. 4xx and JSON-RPC application
-  // errors are not retried.
+  // errors are not retried. A tool call only when it never reached the server: it may have been done.
   async _rpc(method, params, timeout, extraHeaders) {
-    return withRetry(() => this._rpcOnce(method, params, timeout, extraHeaders), { retries: 2, isRetryable: isTransientError });
+    return withRetry(() => this._rpcOnce(method, params, timeout, extraHeaders), { retries: 2, isRetryable: method === 'tools/call' ? isUndeliveredError : isTransientError });
   }
 
   async _rpcOnce(method, params, timeout, extraHeaders) {
     const id  = ++this._requestId;
     const ms  = timeout ?? this._timeout;
     const ac  = new AbortController();
-    const tid = setTimeout(() => ac.abort(), ms);
+    const tid = setTimeout(() => ac.abort(), ms); // until the whole answer is read, not just its headers
 
-    let res;
     try {
-      res = await fetch(this._url, {
+      const res = await fetch(this._url, {
         method:  'POST',
         headers: extraHeaders ? this._mergeHeaders(this._headers, extraHeaders) : this._headers,
         body:    JSON.stringify({ jsonrpc: '2.0', id, method, params }),
         signal:  ac.signal
       });
+
+      if (!res.ok) {
+        await res.body?.cancel?.().catch(() => {}); // frees the connection
+        const err = new Error(`MCP HTTP error ${res.status} ${res.statusText}: ${method}`);
+        err.status = res.status;
+        // Passed on to the gateway's consumer on a 401 (see UpstreamError).
+        const wwwAuthenticate = res.headers?.get?.('www-authenticate');
+        if (wwwAuthenticate) err.wwwAuthenticate = wwwAuthenticate;
+        throw err;
+      }
+
+      const body = await res.json();
+
+      if (body?.error) {
+        const err  = new Error(body.error.message || 'RPC error');
+        err.code   = body.error.code;
+        err.method = method;
+        throw err;
+      }
+
+      return body?.result;
     } catch (err) {
       if (err.name === 'AbortError') throw new Error(`MCP request timeout (${ms}ms): ${method}`);
       throw err;
     } finally {
       clearTimeout(tid);
     }
-
-    if (!res.ok) {
-      const err = new Error(`MCP HTTP error ${res.status} ${res.statusText}: ${method}`);
-      err.status = res.status;
-      // Passed on to the gateway's consumer on a 401 (see UpstreamError).
-      const wwwAuthenticate = res.headers?.get?.('www-authenticate');
-      if (wwwAuthenticate) err.wwwAuthenticate = wwwAuthenticate;
-      throw err;
-    }
-
-    const body = await res.json();
-
-    if (body.error) {
-      const err  = new Error(body.error.message || 'RPC error');
-      err.code   = body.error.code;
-      err.method = method;
-      throw err;
-    }
-
-    return body.result;
   }
 
   /** Fire-and-forget notification — server returns no response */

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../application/helper/Log.js').get('GatewayFactory');
+const ShortCache = require('../../application/helper/ShortCache.js');
 const { validateBaseUrl, normalizeAllowedHosts } = require('../../application/helper/BaseUrl.js');
 const ToolResultCache = require('../../application/core/tools/ToolResultCache.js');
 
@@ -817,10 +818,11 @@ class GatewayFactory {
 
     buildMcpRepository() {
         const { adapter, collection, prefix } = this._usecase('mcp');
-        if (adapter === 'memory') return new MemoryMcpRepository();
         const p = prefix ?? collection;
-        if (!p) throw new Error('[GatewayFactory] persistence.usecases.mcp requires collection or prefix');
-        return new MongoDbMcpRepository({ prefix: p, connection: this._connectionCfg('mongodb') });
+        if (adapter !== 'memory' && !p) throw new Error('[GatewayFactory] persistence.usecases.mcp requires collection or prefix');
+        return this._cachedReads(
+            adapter === 'memory' ? new MemoryMcpRepository() : new MongoDbMcpRepository({ prefix: p, connection: this._connectionCfg('mongodb') }),
+            ['getTool', 'getTools', 'listToolNames', 'getResource', 'getPrompt', 'searchResources', 'searchPrompts']);
     }
 
     buildAuthorizationRepository() {
@@ -950,7 +952,7 @@ class GatewayFactory {
      */
     buildTenantService() {
         if (!this._singletons.tenantService) {
-            this._singletons.tenantService = new TenantService(this.buildTenant(), this.buildApiKeyCipher(), {
+            this._singletons.tenantService = new TenantService(this._cachedReads(this.buildTenant(), ['get', 'getLlm']), this.buildApiKeyCipher(), {
                 baseUrlAllowedHosts: normalizeAllowedHosts(this._cfg.security?.llmBaseUrlAllowedHosts),
             });
         }
@@ -963,7 +965,7 @@ class GatewayFactory {
      */
     buildAccountService() {
         if (!this._singletons.accountService) {
-            this._singletons.accountService = new AccountService(this.buildAccount(), this.buildApiKeyHasher(), this.buildApiKeyCipher());
+            this._singletons.accountService = new AccountService(this._cachedReads(this.buildAccount(), ['getByApiKeyHash', 'getByUsername']), this.buildApiKeyHasher(), this.buildApiKeyCipher());
         }
         return this._singletons.accountService;
     }
@@ -2152,8 +2154,27 @@ class GatewayFactory {
             accountService: this._accountService,
         });
     }
+    /**
+     * How long what is read on every request (API keys, accounts, roles, tools, connections) is kept in memory:
+     * `security.accessCacheMs`, 5 s by default, 0 = always read. A change made through this replica applies at
+     * once; one made through another replica or straight in the store (a revoked key too), up to that much later.
+     */
+    get accessCacheMs() {
+        const ms = Number(this._cfg.security?.accessCacheMs ?? 5000);
+        if (!Number.isFinite(ms) || ms < 0) throw new Error('[GatewayFactory] security.accessCacheMs must be a number of milliseconds (0 = no cache)');
+        return ms;
+    }
+
+    /** @private */
+    _cachedReads(repository, reads) { return ShortCache.reads(repository, reads, { ttlMs: this.accessCacheMs }); }
+
     _connectionCfg(driver) {
-        return this._cfg.persistence?.connections?.[driver] ?? {};
+        const cfg = this._cfg.persistence?.connections?.[driver] ?? {};
+        if (driver !== 'redis') return cfg;
+        // Without these, blz-redis shares ONE connection among all the requests, and its keep-alive and its
+        // reconnection run without a pause.
+        this._redisCfg ??= { poolMin: 1, poolMax: 20, poolKeepAlive: 30000, poolAcquireTimeout: 2000, poolRetryDelay: 500, ...cfg };
+        return this._redisCfg;
     }
 
     // ─── Transports ───────────────────────────────────────────────────────────

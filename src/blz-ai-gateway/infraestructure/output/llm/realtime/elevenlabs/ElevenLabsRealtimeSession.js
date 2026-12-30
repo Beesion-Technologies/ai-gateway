@@ -109,7 +109,9 @@ class ElevenLabsRealtimeSession extends EventEmitter {
      */
     static async open({ url, headers, options, config, signal, WebSocket = require('ws') }) {
         const formats = clientFormats(options, config.pcmSampleRate); // before connecting: fails fast
+        if (signal?.aborted) throw Object.assign(new Error('ElevenLabs session open timed out'), { name: 'AbortError' });
         const ws = new WebSocket(url, { headers });
+        ws.on('error', () => { }); // one that arrives after it was opened, or given up, must not end the process
         const timeoutMs = config.connectTimeoutMs ?? 10000;
         await new Promise((resolve, reject) => {
             let settled = false;
@@ -122,7 +124,6 @@ class ElevenLabsRealtimeSession extends EventEmitter {
             };
             const onAbort = () => done(Object.assign(new Error('ElevenLabs session open timed out'), { name: 'AbortError' }));
             const timer = setTimeout(() => done(Object.assign(new Error(`ElevenLabs did not accept the connection within ${timeoutMs} ms.`), { name: 'TimeoutError', code: 'ETIMEDOUT' })), timeoutMs);
-            if (signal?.aborted) return onAbort();
             signal?.addEventListener?.('abort', onAbort, { once: true });
             ws.once('open', () => done());
             // 401/403: bad key, no permission or no credits left.

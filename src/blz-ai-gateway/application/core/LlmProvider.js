@@ -343,6 +343,19 @@ function deadlineFor(timeoutMs, adapterId) {
   };
 }
 
+/** Rejects what it races as soon as the caller's signal is aborted, whatever the adapter does with it. */
+function cancellation(signal) {
+  const error = () => Object.assign(new Error('stream aborted by the consumer'), { code: 'STREAM_ABORTED' });
+  if (!signal) return { error, race: (p) => p, clear: () => { } };
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(error());
+    if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  aborted.catch(() => { });
+  return { error, race: (p) => Promise.race([p, aborted]), clear: () => signal.removeEventListener('abort', onAbort) };
+}
+
 /** A header from a plain object or a fetch Headers instance (SDK errors use both). */
 function headerOf(headers, name) {
   if (!headers) return null;
@@ -749,7 +762,7 @@ module.exports = class LlmProvider {
       // covers the ones that don't (the call is abandoned, its late answer ignored).
       response = await deadline.race(adapter.send(apiKey, request, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) }));
     } catch (err) {
-      if (this._isProviderFailure(err)) breaker.onFailure();
+      if (this._isProviderFailure(err)) breaker.onFailure(); else breaker.onNeutral();
       throw classifyProviderError(err, request.llm.id);
     } finally {
       deadline.clear();
@@ -783,24 +796,30 @@ module.exports = class LlmProvider {
    * @param {string} apiKey  - Provider API key.
    * @returns {AsyncGenerator<{ type: 'text', text: string } | { type: 'tool_call_delta', index: number, id?: string, name?: string, arguments: string } | { type: 'done', response: object }>}
    */
-  async *stream(request, apiKey, { timeoutMs = null, idleTimeoutMs = null, keyRef = null, baseUrl = null } = {}) {
+  async *stream(request, apiKey, { timeoutMs = null, idleTimeoutMs = null, keyRef = null, baseUrl = null, signal = null } = {}) {
     const { adapter, breaker } = this._admit(request, keyRef);
 
     let done = null;
     // On a stream the timeout bounds the wait for the FIRST event (a long answer
     // legitimately streams for minutes once it has started).
     const deadline = deadlineFor(timeoutMs, request.llm.id);
+    // Aborted whenever this generator ends, however it ends: a call the provider has not
+    // finished is never left open (nor generating) behind a consumer that is gone.
+    const upstream = new AbortController();
+    const cancelled = cancellation(signal);
+    const providerSignal = AbortSignal.any([upstream.signal, ...(deadline.signal ? [deadline.signal] : []), ...(signal ? [signal] : [])]);
+    let iterator = null;
     try {
       if (typeof adapter.stream === 'function') {
-        const iterator = adapter.stream(apiKey, request, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) })[Symbol.asyncIterator]();
-        let step = await deadline.race(iterator.next());
+        iterator = adapter.stream(apiKey, request, { signal: providerSignal, ...(baseUrl ? { baseUrl } : {}) })[Symbol.asyncIterator]();
+        let step = await cancelled.race(deadline.race(iterator.next()));
         deadline.clear();
         // After the first event, `idleTimeoutMs` bounds the gap between events: a provider
         // that stalls mid-answer ends the stream with 504 instead of hanging the client.
         const nextEvent = () => {
-          if (!Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) return iterator.next();
+          if (!Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) return cancelled.race(iterator.next());
           const idle = deadlineFor(idleTimeoutMs, request.llm.id);
-          return idle.race(iterator.next()).finally(() => idle.clear());
+          return cancelled.race(idle.race(iterator.next())).finally(() => idle.clear());
         };
         for (; !step.done; step = await nextEvent()) {
           const event = step.value;
@@ -810,15 +829,19 @@ module.exports = class LlmProvider {
         }
         if (!done) throw new Error(`Adapter "${request.llm.id}" ended its stream without a final response`);
       } else {
-        done = await deadline.race(adapter.send(apiKey, request, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) }));
+        done = await cancelled.race(deadline.race(adapter.send(apiKey, request, { signal: providerSignal, ...(baseUrl ? { baseUrl } : {}) })));
         deadline.clear();
         if (done?.message) yield { type: 'text', text: done.message };
       }
     } catch (err) {
-      if (this._isProviderFailure(err)) breaker.onFailure();
+      if (signal?.aborted) { breaker.onNeutral(); throw cancelled.error(); } // the caller left: says nothing about the provider
+      if (this._isProviderFailure(err)) breaker.onFailure(); else breaker.onNeutral();
       throw classifyProviderError(err, request.llm.id);
     } finally {
       deadline.clear();
+      cancelled.clear();
+      upstream.abort();
+      if (!done) Promise.resolve(iterator?.return?.()).catch(() => { }); // not awaited: it queues behind a stalled next()
     }
     breaker.onSuccess();
 
@@ -850,7 +873,7 @@ module.exports = class LlmProvider {
         model: request.llm.model, input, dimensions: request.dimensions, encodingFormat: request.encodingFormat,
       }, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) }));
     } catch (err) {
-      if (this._isProviderFailure(err)) breaker.onFailure();
+      if (this._isProviderFailure(err)) breaker.onFailure(); else breaker.onNeutral();
       throw classifyProviderError(err, request.llm.id);
     } finally {
       deadline.clear();
@@ -889,7 +912,7 @@ module.exports = class LlmProvider {
       const { prompt, n, size, quality, style, responseFormat } = request;
       result = await deadline.race(adapter.generateImage(apiKey, { model, prompt, n, size, quality, style, responseFormat }, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) }));
     } catch (err) {
-      if (this._isProviderFailure(err)) breaker.onFailure();
+      if (this._isProviderFailure(err)) breaker.onFailure(); else breaker.onNeutral();
       throw classifyProviderError(err, request.llm.id);
     } finally {
       deadline.clear();
@@ -923,7 +946,7 @@ module.exports = class LlmProvider {
     try {
       session = await deadline.race(adapter.openRealtime(apiKey, { ...(request.realtime ?? {}), model: request.llm.model }, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) }));
     } catch (err) {
-      if (this._isProviderFailure(err)) breaker.onFailure();
+      if (this._isProviderFailure(err)) breaker.onFailure(); else breaker.onNeutral();
       throw classifyProviderError(err, request.llm.id);
     } finally {
       deadline.clear();
@@ -956,7 +979,7 @@ module.exports = class LlmProvider {
       const { input, voice, responseFormat, speed, instructions } = request;
       result = await deadline.race(adapter.speak(apiKey, { model, input, voice, responseFormat, speed, instructions }, { signal: deadline.signal, ...(baseUrl ? { baseUrl } : {}) }));
     } catch (err) {
-      if (this._isProviderFailure(err)) breaker.onFailure();
+      if (this._isProviderFailure(err)) breaker.onFailure(); else breaker.onNeutral();
       throw classifyProviderError(err, request.llm.id);
     } finally {
       deadline.clear();
@@ -1024,6 +1047,7 @@ module.exports = class LlmProvider {
     if (this._rateLimitBypass?.(request.llm.id, request.llm.model)) return { adapter, breaker };
     const limiter = this._getRateLimiter(request.llm.id, request.llm.model);
     if (!limiter.tryAcquire()) {
+      breaker.onNeutral();
       throw new GatewayError(429, 'PROVIDER_RATE_LIMITED',
         `[LlmProvider] 429 Rate Limit Exceeded: adapter "${request.llm.id}" model "${request.llm.model || 'default'}" (limit: ${RATE_LIMIT_RPM} req/min)`,
         { headers: { 'Retry-After': GatewayError.retryAfterSeconds(limiter.retryAfterMs) } });

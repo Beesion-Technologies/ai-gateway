@@ -451,7 +451,25 @@ describe('LlmProvider', () => {
             const events = await collect(provider.stream(validRequest(), 'k'));
             expect(events.map(e => e.type)).toEqual(['text', 'done']);
             expect(events[0].text).toBe('entero');
-            expect(adapter.send).toHaveBeenCalledWith('k', validRequest(), { signal: undefined });
+            expect(adapter.send).toHaveBeenCalledWith('k', validRequest(), { signal: expect.any(AbortSignal) });
+        });
+
+        test('the provider call is aborted when the consumer stops, and at once when its signal is aborted', async () => {
+            let signal;
+            const p = new LlmProvider();
+            p.register({ id: 'FakeAdapter', send: jest.fn(), stream: async function* (_key, _req, opts) { signal = opts.signal; yield { type: 'text', text: 'a' }; await new Promise(() => { }); } });
+            const it = p.stream(validRequest(), 'k');
+            await it.next();
+            await it.return();
+            expect(signal.aborted).toBe(true);
+
+            const caller = new AbortController();
+            const silent = p.stream(validRequest(), 'k', { signal: caller.signal });
+            await silent.next();
+            const pending = silent.next();
+            caller.abort();
+            await expect(pending).rejects.toMatchObject({ code: 'STREAM_ABORTED' });
+            expect(signal.aborted).toBe(true);
         });
 
         test('same admission checks as send(): invalid request, unknown adapter, rate limit', async () => {

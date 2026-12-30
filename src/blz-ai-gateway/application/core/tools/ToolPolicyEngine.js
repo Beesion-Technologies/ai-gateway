@@ -139,9 +139,12 @@ class ToolPolicyEngine {
         const context = metadata?.toolScope?.context ?? null;
         if (!id) return { id: null, context, state: this._fresh() };
         const now = Date.now();
-        for (const [k, s] of this._scopes) if (s.expiresAt < now) this._scopes.delete(k);
+        if (now >= (this._nextSweep ?? 0)) {
+            this._nextSweep = now + 30000;
+            for (const [k, s] of this._scopes) if (s.expiresAt < now) this._scopes.delete(k);
+        }
         let state = this._scopes.get(id);
-        if (!state) { state = this._fresh(); this._scopes.set(id, state); }
+        if (!state || state.expiresAt < now) { state = this._fresh(); this._scopes.set(id, state); }
         state.expiresAt = now + this._cfg.scopeTtlSeconds * 1000;
         return { id, context, state };
     }

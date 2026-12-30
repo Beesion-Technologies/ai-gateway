@@ -10,6 +10,15 @@ const GatewayError = require('../helper/GatewayError.js');
 const { CredentialScope } = require('../core/security/CredentialScope.js');
 const NetworkGuard = require('../core/security/NetworkGuard.js');
 const closeLog = require('../helper/Log.js').get('AiGateway');
+const { grantOptions } = require('../core/security/GrantOptions');
+const { accessQuery, accessPage } = require('../core/security/AccessReport');
+
+/** `promise`, or a failure after `ms`. */
+function within(promise, ms) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`not finished in ${ms} ms`)), ms); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * AiGateway — unified facade over the full AI infrastructure.
@@ -636,17 +645,28 @@ module.exports = class AiGateway {
     }
 
     /**
-     * The tools this caller may call, as they see them: the Tenant's domains, then role grants and
-     * API key scopes (on the original names), then the Tenant's tool transformation. Paged last,
-     * so `total` and the offsets count only visible tools. Calls are still authorized one by one.
+     * A page of the tools this caller may call, as they see them: the Tenant's domains, then role
+     * grants and API key scopes (on the original names), then the Tenant's tool transformation.
+     * Only the tools of the page are read, so a page may be shorter than `limit` (hidden tools).
+     * Calls are still authorized one by one.
      *
-     * @returns {Promise<{ tools: object[], total: number, limit: number, offset: number }>}
+     * @param {object} [opts]
+     * @param {number} [opts.limit=50]
+     * @param {string|null} [opts.after] - `next` of the previous page (an original tool name).
+     * @returns {Promise<{ tools: object[], next: string|null }>} `next` null on the last page.
      */
-    async mcpSearchCallableTools({ limit = 20, offset = 0 } = {}, metadata = {}) {
+    async mcpSearchCallableTools({ limit = 50, after = null } = {}, metadata = {}) {
         const domains = await this._resolveDomains(metadata);
-        const allowed = await this._mcpGateway.listCallableTools({ domains }, metadata);
-        const { tools } = this.toolTransformationView ? await this.toolTransformationView.page({ tools: allowed }, metadata) : { tools: allowed };
-        return { tools: tools.slice(offset, offset + limit), total: tools.length, limit, offset };
+        const names = await this._mcpGateway.listCallableToolNames({ domains }, metadata);
+        let pending = after ? names.filter(n => n > after) : names;
+        while (pending.length) {
+            const page = pending.slice(0, limit);
+            pending = pending.slice(limit);
+            const stored = await this._mcpGateway.getTools(page, metadata);
+            const { tools } = this.toolTransformationView ? await this.toolTransformationView.page({ tools: stored }, metadata) : { tools: stored };
+            if (tools.length || !pending.length) return { tools, next: pending.length ? page.at(-1) : null };
+        }
+        return { tools: [], next: null };
     }
 
     /**
@@ -1656,9 +1676,9 @@ module.exports = class AiGateway {
      * @returns {Promise<object>} Created permission document.
      * @throws {Error} If a permission with this name already exists.
      */
-    async a2aAddPermission(name, { extends: extendsArr = [], tools = [], skills = [] } = {}, metadata = {}) {
+    async a2aAddPermission(name, { extends: extendsArr, tools, skills, resources, prompts, methods, models, connections } = {}, metadata = {}) {
         this._requireAccessAdmin(metadata);
-        return this._authorizationService.createPermission(name, { extends: extendsArr, tools, skills }, metadata);
+        return this._authorizationService.createPermission(name, { extends: extendsArr, tools, skills, resources, prompts, methods, models, connections }, metadata);
     }
 
     /**
@@ -1810,6 +1830,71 @@ module.exports = class AiGateway {
     async a2aListPromptsForRole(roleOrMetadata, metadata = {}) {
         const { roles, meta } = this._rolesForGrantListing(roleOrMetadata, metadata);
         return this._authorizationService.listPromptsForRole(roles, meta);
+    }
+
+    /**
+     * What a permission or a role can be made of: for each kind, patterns, then existing names (tools by
+     * their registered name), then what the edited one already has. A kind that can't be read comes with
+     * its saved values and is listed in `unavailable`, instead of failing the others.
+     *
+     * @param {object} [opts]
+     * @param {string} [opts.permission] - The permission being edited: its values are kept, and it can't extend itself.
+     * @param {string} [opts.role]       - The role being edited: it can't extend itself.
+     * @param {boolean} [opts.patterns=true] - false: names only.
+     * @returns {Promise<object>} `{ tools, skills, models, connections, resources, prompts, permissions, roles, unavailable }`
+     */
+    async a2aListGrantOptions({ permission, role, patterns = true } = {}, metadata = {}) {
+        this._requireAccessAdmin(metadata);
+        const domains = await this._resolveDomains(metadata);
+        const kinds = ['tools', 'skills', 'models', 'connections', 'resources', 'prompts'];
+        const [saved, permissions, roles, ...found] = await Promise.all([
+            permission ? this._authorizationService.getPermission(permission, metadata) : null,
+            this._authorizationService.listPermissions(metadata),
+            this._authorizationService.listRoles(metadata),
+            ...kinds.map(kind => this._catalog(kind, domains, metadata).then(items => items.map(i => i.name)).catch(err => {
+                closeLog.warn(`Grant options: ${err.message}`, { err });
+                return null;
+            })),
+        ]);
+        const names = (page, except) => page.records.map(r => r.name).filter(n => n !== except).sort();
+        return {
+            ...Object.fromEntries(kinds.map((kind, i) => [kind, grantOptions(kind, found[i] ?? [], saved?.[kind] ?? [], { patterns })])),
+            permissions: names(permissions, permission),
+            roles: names(roles, role),
+            unavailable: kinds.filter((_, i) => !found[i]),
+        };
+    }
+
+    /** @private Everything that exists of a kind of grant, by the name grants use: { name, description, connection }[]. Not the caller's view: nothing is filtered by role. Tools come without description: see _describeTools(). */
+    async _catalog(kind, domains, metadata) {
+        const all = { limit: 100000, view: 'simple', domains };
+        const item = (name, description, annotations) => ({ name, description: description || null, connection: annotations?.connection ?? null });
+        const inUse = doc => doc.annotations?.enabled !== false;
+        switch (kind) {
+            case 'tools':       return (await this._mcpGateway.listToolNames({ domains }, metadata)).map(name => item(name));
+            case 'skills':      return (await this._agentGateway.searchSkills(all, metadata)).items.map(({ agentName, skill }) => item(`${agentName}__${skill.id ?? skill.name}`, skill.description));
+            case 'models':      return (await this._orchestrator.llmListAllModels(domains)).map(m => item(m.id, m.adapterId));
+            case 'connections': return (await this._mcpGateway.listConnectionNames(metadata)).map(name => item(name));
+            case 'resources':   return (await this._mcpGateway.searchResources(all)).resources.filter(inUse).map(r => item(r.uri, r.description ?? r.name, r.annotations));
+            case 'prompts':     return (await this._mcpGateway.searchPrompts(all)).prompts.filter(inUse).map(p => item(p.name, p.description, p.annotations));
+            default:            throw new Error(`unknown kind "${kind}"`);
+        }
+    }
+
+    /** Whether a role covers a name, and through which grant (see AuthorizationService.checkGrant). */
+    async a2aCheckGrant({ role, kind, name } = {}, metadata = {}) {
+        return this._authorizationService.checkGrant(role, kind, name);
+    }
+
+    /**
+     * Everything one or more roles grant, resolved through their permissions and extends chains.
+     *
+     * @param {string|string[]|object} roleOrMetadata - Role name(s), or metadata with origin.roles.
+     * @returns {Promise<{ tools: string[], skills: string[], resources: string[], prompts: string[], methods: string[], models: string[], connections: string[] }>}
+     */
+    async a2aListGrantsForRole(roleOrMetadata, metadata = {}) {
+        const { roles, meta } = this._rolesForGrantListing(roleOrMetadata, metadata);
+        return this._authorizationService.listGrantsForRole(roles, meta);
     }
 
     /**
@@ -2596,10 +2681,13 @@ module.exports = class AiGateway {
         const models = await this._orchestrator.llmListAllModels(await this._resolveDomains(metadata));
         // A scoped API key only sees the models it may use; with model permissions, only the caller's roles' models.
         const scoped = models.filter(m => CredentialScope.allows(metadata?.origin?.scopes, 'models', m.id));
-        if (!this._authorizationService || !(await this._authorizationService.hasModelPermissions?.())) return scoped;
+        const strict = this._mcpGateway?.isStrict?.(metadata) ?? false;
+        if (!this._authorizationService || !(strict || await this._authorizationService.hasModelPermissions?.())) return scoped;
         const roles = metadata?.origin?.roles ?? [];
-        const allowed = await Promise.all(scoped.map(m => this._authorizationService.isModelAllowed(m.id, roles, metadata)));
-        return scoped.filter((_, i) => allowed[i]);
+        const allowed = [];
+        // One by one: what the roles grant is read for the first model and known for the rest.
+        for (const m of scoped) if (await this._authorizationService.isModelAllowed(m.id, roles, metadata, { strict })) allowed.push(m);
+        return allowed;
     }
 
     /**
@@ -3215,13 +3303,13 @@ module.exports = class AiGateway {
      * @returns {Promise<{username: string, apikey: string}>}
      */
     // ─── Managed API keys ─────────────────────────────────────────────
-    // Several keys per user, with expiry, scopes { models, routes, tools } and rotation.
+    // Several keys per user, with expiry, scopes { models, routes, tools }, roles (some of the user's) and rotation.
     // security.apiKeyAdminRoles (when set) may manage anyone's keys; a user always manages
     // their own (also through /me/apikeys).
 
     async accountCreateApiKey(accountId, username, opts = {}, metadata = {}) {
         this._requireKeyManager(username, metadata);
-        return this._requireAccounts().createApiKey(accountId, username, opts, metadata);
+        return this._requireAccounts().createApiKey(accountId, username, await this._withKeyRoles(accountId, username, opts, metadata), metadata);
     }
 
     async accountListApiKeys(accountId, username, metadata = {}) {
@@ -3239,16 +3327,18 @@ module.exports = class AiGateway {
         return this._requireAccounts().rotateApiKey(accountId, username, keyId, opts, metadata);
     }
 
-    /** The caller's own keys: { accountId, keys }. */
+    /** The caller's own keys, and the roles they can choose from: { accountId, username, roles, keys }. */
     async meListApiKeys(metadata = {}) {
         const { accountId, username } = await this._me(metadata);
-        return { accountId, username, keys: await this._requireAccounts().listApiKeys(accountId, username, metadata) };
+        const users = await this._requireAccounts().listUsers(accountId, metadata);
+        const roles = users.find(u => u.username === username)?.roles ?? [];
+        return { accountId, username, roles, keys: await this._requireAccounts().listApiKeys(accountId, username, metadata) };
     }
 
     async meCreateApiKey(opts = {}, metadata = {}) {
         this._requireUnscoped(metadata);
         const { accountId, username } = await this._me(metadata);
-        return this._requireAccounts().createApiKey(accountId, username, opts, metadata);
+        return this._requireAccounts().createApiKey(accountId, username, await this._withKeyRoles(accountId, username, opts, metadata), metadata);
     }
 
     async meRevokeApiKey(keyId, metadata = {}) {
@@ -3277,6 +3367,137 @@ module.exports = class AiGateway {
     }
 
     /**
+     * The gateway roles of a user, with what each one is made of, and the ones they could still get.
+     * @returns {Promise<{ roles: { name: string, permissions: string[], exists: boolean }[], available: string[] }>}
+     */
+    async accountListUserRoles(accountId, username, metadata = {}) {
+        const names = await this._userRoles(accountId, username, metadata);
+        const catalog = new Map((await this._authorizationService.listRoles(metadata)).records.map(r => [r.name, r]));
+        return {
+            roles: names.map(name => ({ name, permissions: catalog.get(name)?.permissions ?? [], exists: catalog.has(name) })),
+            available: [...catalog.keys()].filter(name => !names.includes(name)).sort(),
+        };
+    }
+
+    /**
+     * What a user may use with a personal API key — any of their keys, or one of them — and which role and
+     * permission give it. A signed-in user brings the roles of their login instead (see meListAccess).
+     *
+     * @param {object} query
+     * @param {string} query.kind     - models, tools, resources, prompts, skills or connections.
+     * @param {string} [query.apikey] - Id of one of the user's keys: its roles and scopes only.
+     * @param {string} [query.q]      - Searches names, descriptions, roles and permissions.
+     * @param {number} [query.limit=20]
+     * @param {number} [query.offset=0]
+     * @returns {Promise<{ kind: string, enforced: boolean, roles: string[], items: object[], total: number, limit: number, offset: number }>}
+     *   `enforced` false: roles don't limit this kind (yet), so everything of it can be used.
+     */
+    async accountListAccess(accountId, username, query = {}, metadata = {}) {
+        this._requireKeyManager(username, metadata);
+        const userRoles = await this._userRoles(accountId, username, metadata);
+        // Whoever asks, it is about API keys.
+        const strict = this._mcpGateway.isStrict({ origin: { credentialId: query.apikey ?? 'any' } });
+        if (!query.apikey) return this._accessOf({ username, roles: userRoles, strict }, query, metadata);
+        const key = (await this._requireAccounts().listApiKeys(accountId, username, metadata)).find(k => k.id === query.apikey);
+        if (!key) throw Object.assign(new Error(`API key "${query.apikey}" not found`), { httpStatus: 404, code: 'API_KEY_NOT_FOUND' });
+        if (key.status !== 'active') throw Object.assign(new Error(`API key "${query.apikey}" is ${key.status}: it gives access to nothing`), { httpStatus: 409, code: 'API_KEY_NOT_ACTIVE' });
+        const roles = key.roles ? key.roles.filter(r => userRoles.includes(r)) : userRoles;
+        return this._accessOf({ username, roles, scopes: key.scopes, strict }, query, metadata);
+    }
+
+    /** The same for the caller, with the credential they are using — or, signed in, with one of their keys. */
+    async meListAccess(query = {}, metadata = {}) {
+        if (query.apikey) {
+            const { accountId, username } = await this._me(metadata);
+            return this.accountListAccess(accountId, username, query, metadata);
+        }
+        const { username, roles, scopes } = metadata?.origin ?? {};
+        return this._accessOf({ username, roles: roles ?? [], scopes, strict: this._mcpGateway.isStrict(metadata) }, query, metadata);
+    }
+
+    /** @private */
+    async _accessOf({ username, roles, scopes = null, strict }, query, metadata) {
+        const page = accessQuery(query);
+        const authorization = this._authorizationService;
+        const domains = await this._resolveDomains({ origin: { username } });
+        const [listed, grants, enforced] = await Promise.all([
+            this._recentCatalog(page.kind, domains, metadata),
+            authorization.explainGrants(roles),
+            strict || (page.kind === 'models' ? authorization.hasModelPermissions() : ['tools', 'skills'].includes(page.kind)),
+        ]);
+        let catalog = listed;
+        if (page.kind === 'tools') {
+            // Tools are listed by name: their connection is only needed if some connection is granted.
+            const connections = await this._mcpGateway.toolConnections(grants.flatMap(g => g.grants.connections ?? []), { domains });
+            catalog = listed.map(item => ({ ...item, connection: connections.get(item.name) ?? null }));
+        }
+        const matches = (name, patterns) => authorization.matchesGrant(name, patterns);
+        const describe = page.kind === 'tools' ? items => this._describeTools(items, metadata) : undefined;
+        return { kind: page.kind, enforced, roles, ...await accessPage({ catalog, grants, matches, enforced, scopes, describe, query: page }), limit: page.limit, offset: page.offset };
+    }
+
+    /** @private Tools have long descriptions and there are hundreds: they are read only for the ones to show or search. */
+    async _describeTools(items, metadata) {
+        const tools = new Map((await this._mcpGateway.getTools(items.map(i => i.name), metadata, { view: 'simple' })).map(t => [t.name, t]));
+        return items.map(i => ({ ...i, description: tools.get(i.name)?.description || null }));
+    }
+
+    /** @private _catalog() kept 30 s: searching and paging would read hundreds of tools on every step. */
+    async _recentCatalog(kind, domains, metadata) {
+        this._catalogs ??= new Map();
+        const now = Date.now();
+        for (const [key, entry] of this._catalogs) if (entry.expires <= now) this._catalogs.delete(key);
+        const key = JSON.stringify([kind, domains]);
+        if (!this._catalogs.has(key)) {
+            const items = this._catalog(kind, domains, metadata);
+            items.catch(() => this._catalogs.delete(key));
+            this._catalogs.set(key, { items, expires: now + 30000 });
+        }
+        return this._catalogs.get(key).items;
+    }
+
+    /** Adds roles to the ones the user has. Same checks as accountSetUserRoles(). */
+    async accountAddUserRoles(accountId, username, roles, metadata = {}) {
+        this._requireAccessAdmin(metadata);
+        if (!Array.isArray(roles) || !roles.length) throw Object.assign(new Error('roles must be a list with at least one role name'), { httpStatus: 400, code: 'INVALID_ROLES' });
+        await this._requireKnownRoles(roles);
+        const current = await this._userRoles(accountId, username, metadata);
+        return this._requireAccounts().setUserRoles(accountId, username, [...current, ...roles], metadata);
+    }
+
+    /** Takes one role from the user; their API keys lose it at once. 404 when the user doesn't have it. */
+    async accountRemoveUserRole(accountId, username, roleName, metadata = {}) {
+        this._requireAccessAdmin(metadata);
+        const current = await this._userRoles(accountId, username, metadata);
+        if (!current.includes(roleName)) throw Object.assign(new Error(`user "${username}" does not have the role "${roleName}"`), { httpStatus: 404, code: 'ROLE_NOT_ASSIGNED' });
+        return this._requireAccounts().setUserRoles(accountId, username, current.filter(r => r !== roleName), metadata);
+    }
+
+    /** @private */
+    async _userRoles(accountId, username, metadata) {
+        const user = (await this._requireAccounts().listUsers(accountId, metadata)).find(u => u.username === username);
+        if (!user) throw Object.assign(new Error(`user "${username}" not found in account "${accountId}"`), { httpStatus: 404, code: 'USER_NOT_FOUND' });
+        return user.roles ?? [];
+    }
+
+    /** @private */
+    async _requireKnownRoles(roles) {
+        for (const role of Array.isArray(roles) ? roles : []) {
+            if (typeof role === 'string' && role.trim() && !(await this._authorizationService.getRole(role.trim()))) {
+                throw Object.assign(new Error(`role "${role}" does not exist`), { httpStatus: 400, code: 'UNKNOWN_ROLE' });
+            }
+        }
+    }
+
+    /** @private A new key says which of its user's roles it has; only a user without roles gets a key without them. */
+    async _withKeyRoles(accountId, username, opts, metadata) {
+        if (opts?.roles && (!Array.isArray(opts.roles) || opts.roles.length)) return opts;
+        const available = await this._userRoles(accountId, username, metadata);
+        if (available.length) throw Object.assign(new Error(`choose at least one role for the API key: ${available.join(', ')}`), { httpStatus: 400, code: 'ROLES_REQUIRED' });
+        return { ...opts, roles: null };
+    }
+
+    /**
      * The gateway roles of a user when they authenticate with a personal API key (a JWT brings its
      * own): what decides which tools the key may call. Replaces the whole list; [] removes them.
      * security.userRoleAdminRoles, when set → 403; never with an API key. 400 INVALID_ROLES /
@@ -3284,11 +3505,7 @@ module.exports = class AiGateway {
      */
     async accountSetUserRoles(accountId, username, roles, metadata = {}) {
         this._requireAccessAdmin(metadata);
-        for (const role of Array.isArray(roles) ? roles : []) {
-            if (typeof role === 'string' && role.trim() && !(await this._authorizationService.getRole(role.trim()))) {
-                throw Object.assign(new Error(`role "${role}" does not exist`), { httpStatus: 400, code: 'UNKNOWN_ROLE' });
-            }
-        }
+        await this._requireKnownRoles(roles);
         return this._requireAccounts().setUserRoles(accountId, username, roles, metadata);
     }
 
@@ -3303,9 +3520,9 @@ module.exports = class AiGateway {
         }
     }
 
-    /** @private A key with scopes must not get its owner's unrestricted access through another key. */
+    /** @private A key with scopes or only some of its owner's roles must not get their full access through another key. */
     _requireUnscoped(metadata) {
-        if (metadata?.origin?.scopes) throw new ForbiddenError('an API key with scopes can\'t manage or read API keys', 'API_KEY_NOT_ALLOWED');
+        if (metadata?.origin?.scopes || metadata?.origin?.rolesLimited) throw new ForbiddenError('an API key with scopes or its own roles can\'t manage or read API keys', 'API_KEY_NOT_ALLOWED');
     }
 
     /** @private A user manages their own keys; others' only with security.apiKeyAdminRoles (when set). */
@@ -3557,6 +3774,9 @@ module.exports = class AiGateway {
         for (const adapter of (this._transportAdapters ?? []).filter(a => a?.constructor?.name === 'AiGatewayRealtimeAdapter')) {
             try { await adapter.stop(); } catch { /* best effort */ }
         }
+        // Then the rest of the transports: no new requests, and those in flight may end (each one has its own limit).
+        await Promise.all((this._transportAdapters ?? []).filter(a => a?.constructor?.name !== 'AiGatewayRealtimeAdapter')
+            .map(a => within(Promise.resolve().then(() => a.stop?.()), 12000).catch(() => { })));
         // Every step runs even if an earlier one fails (e.g. the audit store's connection is already
         // gone at SIGTERM): one failing store must not lose the usage records buffered in another.
         const steps = [
@@ -3569,7 +3789,8 @@ module.exports = class AiGateway {
         ];
         const failures = [];
         for (const [name, step] of steps) {
-            try { await step(); } catch (err) {
+            // Limited: a store that doesn't answer must not take the time of the steps after it.
+            try { await within(Promise.resolve().then(step), 8000); } catch (err) {
                 failures.push(err);
                 closeLog.error(`close: ${name} failed: ${err.message}`);
             }

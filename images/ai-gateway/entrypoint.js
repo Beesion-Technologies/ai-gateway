@@ -72,16 +72,26 @@ async function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[entrypoint] Received ${signal}, flushing telemetry and shutting down`);
+    setTimeout(() => process.exit(process.exitCode ?? 0), 90000).unref(); // over any step's own limit
     try {
       await aiGateway.close();
     } catch (err) {
       console.error('[entrypoint] Error during shutdown:', err.message);
     }
-    process.exit(0);
+    process.exit(process.exitCode ?? 0);
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
+
+// Last resort, for an error nobody handled: one request's failed promise must not end the calls of everybody
+// else. After an exception the state is unknown: it ends, in order, and the orchestrator starts another one.
+process.on('unhandledRejection', (err) => console.error('[entrypoint] Unhandled rejection:', err));
+process.on('uncaughtException', (err) => {
+  console.error('[entrypoint] Uncaught exception, shutting down:', err);
+  process.exitCode = 1;
+  if (!process.emit('SIGTERM')) process.exit(1);
+});
 
 main().catch(err => {
   console.error('[entrypoint] Fatal error:', err);

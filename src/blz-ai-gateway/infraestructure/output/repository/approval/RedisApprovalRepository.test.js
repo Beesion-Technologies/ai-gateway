@@ -124,6 +124,7 @@ describe('GatewayFactory.buildApproval (redis)', () => {
 
         await repo.listPending('supervisor');
         expect(BlzRedis._calls.length).toBeGreaterThan(0);
-        expect(BlzRedis._calls.every(c => c.connection === redis || JSON.stringify(c.connection) === JSON.stringify(redis))).toBe(true);
+        for (const c of BlzRedis._calls) expect(c.connection).toMatchObject(redis);
+        expect(BlzRedis._calls[0].connection.poolMax).toBeGreaterThan(1); // not one connection for every request
     });
 });

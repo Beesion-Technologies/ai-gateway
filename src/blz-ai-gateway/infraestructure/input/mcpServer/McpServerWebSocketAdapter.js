@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('McpServerWebSocketAdapter');
-const fs   = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');   // npm i js-yaml
 const { WebSocketServer } = require('ws');
 const http                = require('http');
+const SafeServer = require('../SafeServer.js');
 
 /**
  * McpServerWebSocketAdapter — WebSocket transport adapter for McpRestServer.
@@ -54,14 +54,13 @@ module.exports = class McpServerWebSocketAdapter {
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   async start() {
-    this._httpServer = http.createServer((req, res) => this._handleHttp(req, res));
-    this._wss        = new WebSocketServer({ noServer: true });
+    this._httpServer = http.createServer(SafeServer.request((req, res, url) => this._handleHttp(req, res, url)));
+    this._wss        = new WebSocketServer({ noServer: true, maxPayload: SafeServer.MAX_MESSAGE_BYTES });
+    this._stopKeepAlive = SafeServer.keepAlive(this._wss);
 
     this._wss.on('connection', (ws) => this._handleConnection(ws));
 
-    this._httpServer.on('upgrade', async (req, socket, head) => {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-
+    this._httpServer.on('upgrade', SafeServer.upgrade(async (req, socket, head, url) => {
       if (url.pathname !== `${this._base}/mcp`) {
         socket.destroy();
         return;
@@ -84,7 +83,7 @@ module.exports = class McpServerWebSocketAdapter {
         ws._mcpPrincipal = authResult.principal;
         this._wss.emit('connection', ws);
       });
-    });
+    }));
 
     await new Promise((resolve, reject) => {
       // listen() never passes an error to its callback (that is the "listening" listener):
@@ -99,8 +98,9 @@ module.exports = class McpServerWebSocketAdapter {
   }
 
   async stop() {
-    await new Promise(resolve => this._wss.close(resolve));
-    await new Promise(resolve => this._httpServer.close(resolve));
+    this._stopKeepAlive?.();
+    await SafeServer.closeWebSockets(this._wss);
+    await SafeServer.closeHttp(this._httpServer);
   }
 
   // ─── WebSocket connection ──────────────────────────────────────────────────
@@ -109,9 +109,8 @@ module.exports = class McpServerWebSocketAdapter {
     const caller = { principal: ws._mcpPrincipal, headers: ws._mcpHeaders || {} };
 
     ws.on('message', async (raw) => {
-      let msg;
-      try { msg = JSON.parse(raw.toString()); }
-      catch {
+      const msg = SafeServer.message(raw);
+      if (!msg) {
         this._send(ws, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         return;
       }
@@ -197,12 +196,10 @@ module.exports = class McpServerWebSocketAdapter {
 
   // ─── HTTP ops ──────────────────────────────────────────────────────────────
 
-  async _handleHttp(req, res) {
+  async _handleHttp(req, res, url) {
     res.setHeader('Access-Control-Allow-Origin',  '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-
-    const url = new URL(req.url, `http://${req.headers.host}`);
 
     if (req.method === 'GET' && url.pathname === `${this._base}/status`) {
       this._json(res, 200, await this._mcpServer.getStatus()); return;
@@ -223,8 +220,7 @@ module.exports = class McpServerWebSocketAdapter {
   _serveAsyncApiJson(res) {
     if (!this._asyncapiEnabled) { this._json(res, 404, { error: 'Not Found' }); return; }
     try {
-      const raw  = fs.readFileSync(this._asyncapiSpecPath, 'utf8');
-      const spec = yaml.load(raw);
+      const spec = SafeServer.spec(this._asyncapiSpecPath);
       const body = JSON.stringify(spec);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
       res.end(body);

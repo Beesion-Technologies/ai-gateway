@@ -231,6 +231,6 @@ describe('AiGateway.close() drains realtime calls', () => {
         gw._transportAdapters = [{ constructor: { name: 'Other' }, stop: async () => order.push('other') }, realtime];
         gw.telemetry = { flush: async () => order.push('flush') };
         await gw.close();
-        expect(order).toEqual(['drain', 'flush']);
+        expect(order).toEqual(['drain', 'other', 'flush']);
     });
 });

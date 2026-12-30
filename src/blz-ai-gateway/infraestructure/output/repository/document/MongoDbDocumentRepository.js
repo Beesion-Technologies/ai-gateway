@@ -138,6 +138,24 @@ module.exports = class MongoDbDocumentRepository extends IDocumentRepository {
         );
     }
 
+    /** Names of the documents in use (not deleted nor disabled), sorted. Light: only the names travel. */
+    async listNames({ connection, domains } = {}) {
+        const query = { 'annotations.deleted': { $ne: true }, 'annotations.enabled': { $ne: false }, ...this._buildDomainFilter(domains) };
+        if (connection) query['annotations.connection'] = { $eq: connection };
+        const docs = await BlzMongodb.mongodbFind(this._connection, this._collection, query, { sort: { name: 1 }, projection: { _id: 0, name: 1 } });
+        return docs.map(d => d.name);
+    }
+
+    /**
+     * The documents with those names, sorted by name, without their schema history (it can outweigh the document).
+     * With view 'simple', only what search() returns with it.
+     */
+    async getMany(names = [], { view } = {}) {
+        if (!names.length) return [];
+        return BlzMongodb.mongodbFind(this._connection, this._collection, { name: { $in: names } },
+            { sort: { name: 1 }, projection: this._buildProjection(view) ?? { 'annotations.schemaHistory': 0 } });
+    }
+
     async exists(name) {
         const count = await BlzMongodb.mongodbCountDocuments(
             this._connection, this._collection, { name: { $eq: name } }
@@ -145,11 +163,12 @@ module.exports = class MongoDbDocumentRepository extends IDocumentRepository {
         return count > 0;
     }
 
-    async search({ connection, name, description, tags, enabled, domains, limit = 20, offset = 0, view } = {}) {
+    /** `names`: only among these. */
+    async search({ connection, name, names, description, tags, enabled, domains, limit = 20, offset = 0, view } = {}) {
         // They come as strings from a query string: the MongoDB driver ignores those, and offset + limit concatenates.
         limit = Number(limit) || 20;
         offset = Number(offset) || 0;
-        const query = this._buildSearchQuery({ connection, name, description, tags, enabled, domains });
+        const query = this._buildSearchQuery({ connection, name, names, description, tags, enabled, domains });
         const projection = this._buildProjection(view);
         const [items, total] = await Promise.all([
             BlzMongodb.mongodbFind(this._connection, this._collection, query,
@@ -159,11 +178,12 @@ module.exports = class MongoDbDocumentRepository extends IDocumentRepository {
         return { items, total, limit, offset };
     }
 
-    _buildSearchQuery({ connection, name, description, tags, enabled, domains } = {}) {
+    _buildSearchQuery({ connection, name, names, description, tags, enabled, domains } = {}) {
         const query = { 'annotations.deleted': { $ne: true }, ...this._buildDomainFilter(domains) };
         if (connection) query['annotations.connection'] = connection;
         if (enabled !== undefined) query['annotations.enabled'] = enabled;
         if (name) query.name = { $regex: name, $options: 'i' };
+        if (names) query.name = { ...query.name, $in: names };
         if (description) query.description = { $regex: description, $options: 'i' };
         if (tags?.length) query.tags = { $all: tags };
         return query;
@@ -228,7 +248,7 @@ module.exports = class MongoDbDocumentRepository extends IDocumentRepository {
 
     _buildProjection(view) {
         return view === 'simple'
-            ? { _id: 0, name: 1, description: 1, 'annotations.enabled': 1 }
+            ? { _id: 0, name: 1, uri: 1, description: 1, 'annotations.enabled': 1, 'annotations.connection': 1 }
             : undefined;
     }
 

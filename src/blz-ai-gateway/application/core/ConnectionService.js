@@ -2,15 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../helper/Log.js').get('ConnectionService');
+const ShortCache = require('../helper/ShortCache.js');
+
+/** Clients of a caller session nobody used in this time are closed (nothing says when a session ended). */
+const SESSION_IDLE_MS = 15 * 60 * 1000;
+const MAX_SESSION_CLIENTS = 1000;
 
 module.exports = class ConnectionService {
 
     /**
      * @param {object} connectionRepository - Repository for persisting connection configs.
      * @param {object} helpers              - Utility helpers. Must expose resolveEnvDeep(obj).
+     * @param {object} [opts]
+     * @param {number} [opts.cacheMs=0]     - How long a connection is kept in memory (a change made here applies at once).
      */
-    constructor(connectionRepository, helpers) {
+    constructor(connectionRepository, helpers, { cacheMs = 0, sessionIdleMs = SESSION_IDLE_MS, maxSessionClients = MAX_SESSION_CLIENTS } = {}) {
         this._connectionRepository = connectionRepository;
+        this._known = new ShortCache({ ttlMs: cacheMs }); // connections read for each call
+        this._connecting = new Map(); // client → its connect() in flight
+        this._used = new Map();       // key of a session client → last use, oldest first
+        this._sessionIdleMs = sessionIdleMs;
+        this._maxSessionClients = maxSessionClients;
         this._helpers              = helpers;
         this._transports = new Map();   // transportName → factory fn
         this._clientCache = new Map();   // connectionName → client instance
@@ -153,7 +165,7 @@ module.exports = class ConnectionService {
      * @returns {Promise<object|null>}
      */
     async getConnection(name) {
-        return this._connectionRepository.get(name);
+        return this._known.get(name, () => this._connectionRepository.get(name));
     }
 
     /**
@@ -198,7 +210,7 @@ module.exports = class ConnectionService {
      * @throws {Error} If the connection is not found or its transport is not registered.
      */
     async getClient(connectionName, metadata = {}) {
-        const connection = await this._connectionRepository.get(connectionName);
+        const connection = await this.getConnection(connectionName);
         if (!connection) {
             const available = (await this.listConnectionNames()).join(', ') || '(none)';
             throw new Error(`[ConnectionService] No connection for agent "${connectionName}". Registered: ${available}`);
@@ -222,37 +234,39 @@ module.exports = class ConnectionService {
             ? `${connectionName}:${originSessionId}`
             : connectionName;
 
-        let client = null;
-
-        if (!this._clientCache.has(cacheKey)) {
-            try {
-                client = await factory(_connection, metadata);
-            } catch (err) {
-                log.error(`Error creating client for "${connectionName}": ${err.message}`, { err, connection: connectionName });
-                throw err;
-            }
-
-            if (client?.isStateless) {
-                return client;
-            }
-
-            try {
-                await client.connect();
-                this._clientCache.set(cacheKey, client);
-            } catch (err) {
-                log.error(`Error connecting client for "${connection?.name}": ${err.message}`, { err, connection: connection?.name, transport: connection?.transport });
-                throw err;
-            }
-        } else {
-            client = this._clientCache.get(cacheKey);
-            if (!client) {
-                client = await factory(_connection, metadata);
-                if (client?.isStateless) return client;
-            }
+        let pending = this._clientCache.get(cacheKey);
+        const mine = !pending;
+        if (mine) {
+            pending = this._createClient(factory, _connection, connectionName, metadata);
+            this._clientCache.set(cacheKey, pending);
+            const forget = () => { if (this._clientCache.get(cacheKey) === pending) { this._clientCache.delete(cacheKey); this._used.delete(cacheKey); } };
+            pending.then(client => { if (client?.isStateless) forget(); }, forget);
         }
+        if (originSessionId) this._usedNow(cacheKey);
+        const client = await pending;
+        // A stateless client belongs to the call it was created for.
+        if (client?.isStateless) return mine ? client : factory(_connection, metadata);
 
-        if (!client.isConnected) {
-            await client.connect();
+        if (!client.isConnected) await this._connect(client);
+        return client;
+    }
+
+    /** @private A new client, connected unless it is stateless. */
+    async _createClient(factory, connection, name, metadata) {
+        let client;
+        try {
+            client = await factory(connection, metadata);
+        } catch (err) {
+            log.error(`Error creating client for "${name}": ${err.message}`, { err, connection: name });
+            throw err;
+        }
+        if (client?.isStateless) return client;
+        try {
+            await this._connect(client);
+        } catch (err) {
+            log.error(`Error connecting client for "${name}": ${err.message}`, { err, connection: name, transport: connection?.transport });
+            Promise.resolve().then(() => client.close?.()).catch(() => { });
+            throw err;
         }
         return client;
     }
@@ -263,11 +277,37 @@ module.exports = class ConnectionService {
      * @private
      */
     _dropClients(name) {
-        for (const [key, client] of [...this._clientCache]) {
-            if (key !== name && !key.startsWith(`${name}:`)) continue;
-            this._clientCache.delete(key);
-            Promise.resolve().then(() => client?.close?.())
-                .catch(err => log.warn(`Error closing client of "${name}": ${err.message}`));
+        this._known.clear();
+        for (const key of [...this._clientCache.keys()]) {
+            if (key === name || key.startsWith(`${name}:`)) this._dropClient(key);
+        }
+    }
+
+    /** @private `_clientCache` keeps promises: concurrent first calls share one client. */
+    _dropClient(key) {
+        const pending = this._clientCache.get(key);
+        this._clientCache.delete(key);
+        this._used.delete(key);
+        Promise.resolve(pending).then(client => client?.close?.())
+            .catch(err => log.warn(`Error closing client "${key}": ${err.message}`));
+    }
+
+    /** @private One client, connected once, however many callers ask for it at the same time. */
+    async _connect(client) {
+        if (!this._connecting.has(client)) {
+            this._connecting.set(client, Promise.resolve().then(() => client.connect()).finally(() => this._connecting.delete(client)));
+        }
+        return this._connecting.get(client);
+    }
+
+    /** @private Notes the use of a session's client and closes those nobody uses, or the oldest over the limit. */
+    _usedNow(key) {
+        const now = Date.now();
+        this._used.delete(key);
+        this._used.set(key, now);
+        for (const [k, at] of this._used) {
+            if (now - at < this._sessionIdleMs && this._used.size <= this._maxSessionClients) break;
+            this._dropClient(k);
         }
     }
 

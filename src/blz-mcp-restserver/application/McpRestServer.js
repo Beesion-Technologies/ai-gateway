@@ -5,7 +5,7 @@ const log = require('../../blz-ai-gateway/application/helper/Log.js').get('McpRe
 const axios = require('axios');
 const FormData = require('form-data');
 const Transformers = require('./helper/Transformers.js');
-const { wrapAxiosWithRetry, isTransientError } = require('../../shared/RetryPolicy.js');
+const { wrapAxiosWithRetry, isRepeatableRequestError } = require('../../shared/RetryPolicy.js');
 
 /**
  * McpRestServer — MCP server that exposes REST services as MCP tools.
@@ -75,12 +75,10 @@ module.exports = class McpRestServer {
     this._standaloneService  = opts.standaloneService  || null;
     this._healthTimer        = null;
     this._timeout            = opts.timeout            || 120000;
-    // Retries up to twice (3 attempts total) on network errors/5xx from a
-    // registered downstream REST service. 4xx responses are not retried —
-    // callTool()/_executeRequest() above already handle those via
-    // errorMapping, and retrying them could duplicate non-idempotent calls
-    // without fixing anything.
-    this._client             = wrapAxiosWithRetry(axios.create({ timeout: this._timeout }), { retries: 2, isRetryable: isTransientError });
+    // Retries up to twice (3 attempts total) reads that failed with a network error or a 5xx, and any
+    // call that never reached the REST service. A POST that did reach it is not repeated: it may have
+    // been done (a duplicated payment arrangement), and a saturated service would get three times the load.
+    this._client             = wrapAxiosWithRetry(axios.create({ timeout: this._timeout }), { retries: 2, isRetryable: isRepeatableRequestError });
     this._transformers       = new Map();  // serviceName → Transformers instance (in-memory cache)
   }
 

@@ -49,7 +49,7 @@ module.exports = class AuthenticationOidcAdapter extends AuthenticationJwtBase {
 
   async _getJwksUrl() {
     if (!this._jwksUrl) {
-      const res = await this._fetch(this._discoveryUrl);
+      const res = await this._fetch(this._discoveryUrl, { signal: AbortSignal.timeout(10000) });
       if (!res.ok) throw new Error(`failed to fetch the OIDC discovery document (${res.status})`);
       const meta = await res.json();
       if (meta.issuer && meta.issuer !== this._issuer) throw new Error(`the discovery document is for issuer "${meta.issuer}", not "${this._issuer}"`);

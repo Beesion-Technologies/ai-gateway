@@ -31,7 +31,7 @@ module.exports = class AccessPolicyBuilder {
         }
         const enforce = gf.config?.auth?.enforce === true;
         const external = enforce ? new ExternalAuthorization(gf.buildAuthorization({ authorizationService }), { enforce }) : null;
-        return new AccessPolicy({ authorizationService, externalAuthorization: external, telemetry });
+        return new AccessPolicy({ authorizationService, externalAuthorization: external, telemetry, strictApiKeys: AccessPolicy.strictApiKeys(gf.config) });
     }
 
     /**

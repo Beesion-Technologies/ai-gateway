@@ -91,7 +91,8 @@ module.exports = class AgentServerDispatcher {
    * Wraps dispatch() for RPC transports (Stdio, WebSocket).
    * Always returns a response object — never throws.
    */
-  async handle({ id, method, params = {} }) {
+  async handle(msg) {
+    const { id, method, params = {} } = msg ?? {};
     try {
       const result = await this.dispatch(method, params);
       return { id, result };

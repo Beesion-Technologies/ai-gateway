@@ -59,6 +59,7 @@ module.exports = class AuthenticationKeycloakBasicAdapter extends Authentication
   constructor(opts) {
     super(opts);
     this._tokenCache = new Map();   // `${username}:${password}` -> { principal, expiresAt }
+    this._exchanges = new Map(); // credentials → their exchange in flight
   }
 
   async authenticate(headers) {
@@ -88,16 +89,19 @@ module.exports = class AuthenticationKeycloakBasicAdapter extends Authentication
       return { valid: true, principal: cached.principal };
     }
 
-    // 2. Exchange credentials for JWT via Keycloak password grant
-    let token;
-    try {
-      token = await this._passwordGrant(username, password);
-    } catch (err) {
-      return { valid: false, reason: `Unauthorized: ${err.message}` };
+    // 2. One exchange per credentials, however many requests wait for it.
+    let exchange = this._exchanges.get(cacheKey);
+    if (!exchange) {
+      exchange = this._exchange(cacheKey, username, password).finally(() => this._exchanges.delete(cacheKey));
+      this._exchanges.set(cacheKey, exchange);
     }
+    return exchange;
+  }
 
-    // 3. Verify JWT signature + claims (same as Bearer adapter)
+  /** Exchanges credentials for a JWT via Keycloak password grant and verifies its signature and claims. */
+  async _exchange(cacheKey, username, password) {
     try {
+      const token = await this._passwordGrant(username, password);
       const principal = await this._verifyJwt(token);
       this._cacheToken(cacheKey, token, principal);
       return { valid: true, principal };
@@ -124,6 +128,7 @@ module.exports = class AuthenticationKeycloakBasicAdapter extends Authentication
     const expiresAt = payload.exp
       ? (payload.exp * 1000) - safetyMarginMs
       : Date.now() + 60_000;
+    if (this._tokenCache.size >= 10000) this._tokenCache.delete(this._tokenCache.keys().next().value);
     this._tokenCache.set(cacheKey, { principal, expiresAt: Math.max(expiresAt, Date.now()) });
   }
 
@@ -141,7 +146,8 @@ module.exports = class AuthenticationKeycloakBasicAdapter extends Authentication
     const res = await fetch(this._tokenUrl, {
       method:  'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body:    body.toString()
+      body:    body.toString(),
+      signal:  AbortSignal.timeout(10000)
     });
 
     if (!res.ok) {

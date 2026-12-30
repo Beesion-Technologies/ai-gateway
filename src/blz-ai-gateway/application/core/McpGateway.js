@@ -4,6 +4,7 @@
 const { PREAUTHORIZED } = require('./security/AccessPolicy.js');
 const ForbiddenError = require('../helper/ForbiddenError.js');
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('node:util');
 const log = require('../helper/Log.js').get('McpGateway');
 const jsonSchema = require('jsonschema');
 const BlzDatetimes = require('@beesionllc/commons').BlzDatetimes;
@@ -153,6 +154,37 @@ module.exports = class McpGateway {
    */
   setAccessPolicy(policy) {
     this._accessPolicy = policy;
+    if (policy) policy.setConnectionLookup?.((kind, name) => this._connectionOf(kind, name));
+  }
+
+  /** Whether everything this caller uses must be granted by role (AccessPolicy.isStrict). */
+  isStrict(metadata) {
+    return Boolean(this._accessPolicy && this._accessPolicy.isStrict?.(metadata));
+  }
+
+  /** @private The connection a tool, a resource (by URI) or a prompt belongs to. */
+  async _connectionOf(kind, name) {
+    const doc = kind === 'tools' ? (await this._mcpRepository.getTools([name], { view: 'simple' }))[0]
+      : kind === 'resources' ? await this._mcpRepository.getResource(name)
+      : await this._mcpRepository.getPrompt(name);
+    return doc?.annotations?.connection ?? null;
+  }
+
+  /** @private A page of the stored resources or prompts that a strict caller's roles grant. */
+  async _searchGranted(kind, search, { limit, offset, ...opts }, metadata) {
+    limit = Number(limit) || 20;
+    offset = Number(offset) || 0;
+    const { items } = await search({ ...opts, limit: 100000, offset: 0 });
+    const granted = await this._accessPolicy.filterGranted(kind, items, metadata);
+    return { items: granted.slice(offset, offset + limit), total: granted.length, limit, offset };
+  }
+
+  /** @private A cursor page without what a strict caller may not use: it may come shorter. */
+  async _grantedPage(kind, page, metadata) {
+    if (!this.isStrict(metadata)) return page;
+    const filter = kind === 'tools' ? 'filterTools' : 'filterGranted';
+    const args = kind === 'tools' ? [page.tools, metadata] : [kind, page[kind], metadata];
+    return { ...page, [kind]: await this._accessPolicy[filter](...args) };
   }
 
   /** The RBAC check callTool runs — for callers that must refuse before translating a call (tool transformations). */
@@ -178,6 +210,16 @@ module.exports = class McpGateway {
     return crypto.createHash('sha256').update(`${tool.description ?? ''}\u0000${JSON.stringify(tool.inputSchema ?? {})}`).digest('hex').slice(0, 16);
   }
 
+  /** Whether saving `tool` over `stored` would change nothing (fields only the stored one has are kept by a save). */
+  static _sameTool(stored, tool) {
+    if (!stored) return false;
+    // `deleted` is left out by the first registration and false in the next ones.
+    const comparable = (t) => JSON.parse(JSON.stringify({ ...t, annotations: { ...t.annotations, deleted: Boolean(t.annotations?.deleted) } }));
+    const plain = comparable(tool);
+    const current = comparable(stored);
+    return Object.keys(plain).every(key => isDeepStrictEqual(plain[key], current[key]));
+  }
+
   /** What changed between two versions of a tool: description, added/removed properties, required. */
   static schemaDiff(before = {}, after = {}) {
     const props = (t) => Object.keys(t?.inputSchema?.properties ?? {});
@@ -195,6 +237,31 @@ module.exports = class McpGateway {
   async addConnection(connection, metadata = {}) {
     await this._connectionService.addConnection(connection);
     return this._register(connection, metadata);
+  }
+
+  /**
+   * addConnection() for the boot. When the connection already has tools stored and nothing that
+   * decides who may use them changed, its capabilities are refreshed in the background: the stored
+   * ones serve meanwhile, so a slow server or database doesn't keep the gateway from starting.
+   * Otherwise (first registration, in-memory repository…) it waits, like addConnection().
+   *
+   * @returns {Promise<{ background: boolean }>}
+   */
+  async bootConnection(connection, metadata = {}) {
+    const previous = await this._connectionService.getConnection(connection.name);
+    const same = Boolean(previous) && ['prefix', 'domain'].every(k => (previous[k] ?? null) === (connection[k] ?? null))
+      && (previous.status ?? 'approved') === (connection.status ?? 'approved');
+    const background = same && typeof this._mcpRepository.listToolNames === 'function'
+      && (await this._mcpRepository.listToolNames({ connection: connection.name })).length > 0;
+    if (!background) {
+      await this.addConnection(connection, metadata);
+      return { background: false };
+    }
+    await this._connectionService.addConnection(connection);
+    this._register(connection, metadata)
+      .then(r => log.info(`Capabilities of "${connection.name}" refreshed`, { registered: r.registered, failed: r.failed }))
+      .catch(err => log.warn(`Could not refresh the capabilities of "${connection.name}": ${err.message}`, { err }));
+    return { background: true };
   }
 
   /**
@@ -295,7 +362,7 @@ module.exports = class McpGateway {
     if (!connectionName || connectionName.trim() === '') {
       throw new Error('[McpGateway] Connection name is required in listTools');
     }
-    return this._mcpRepository.listTools({ cursor: opts.cursor, connection: connectionName, domains: opts.domains });
+    return this._grantedPage('tools', await this._mcpRepository.listTools({ cursor: opts.cursor, connection: connectionName, domains: opts.domains }), metadata);
   }
 
   /** Tool rate limits and quotas (ToolLimitGuard), or null. Checked on every callTool(). */
@@ -500,26 +567,49 @@ module.exports = class McpGateway {
    * @returns {Promise<{ tools: object[], total: number, limit: number, offset: number }>}
    */
   async searchTools(opts = {}, metadata = {}) {
+    // A strict caller only sees what it may call.
+    if (this.isStrict(metadata)) opts = { ...opts, names: await this.listCallableToolNames({ domains: opts.domains }, metadata) };
     const result = await this._mcpRepository.searchTools(opts);
     return { tools: result.items, total: result.total, limit: result.limit, offset: result.offset };
   }
 
   /**
-   * Every tool matching `opts` that the caller may call (AccessPolicy.filterTools), unpaged.
+   * Names of every tool the caller may call (AccessPolicy.filterTools), sorted. Only names are read.
    * Like callTool, fails closed: no access policy configured → none.
    *
-   * @returns {Promise<object[]>}
+   * @returns {Promise<string[]>}
    */
-  async listCallableTools(opts = {}, metadata = {}) {
+  async listCallableToolNames(opts = {}, metadata = {}) {
     if (!this._accessPolicy && this._accessPolicy !== false) return [];
-    const pageSize = 500;
-    const all = [];
-    for (let offset = 0; ; offset += pageSize) {
-      const { items, total } = await this._mcpRepository.searchTools({ ...opts, limit: pageSize, offset });
-      all.push(...items);
-      if (!items.length || offset + pageSize >= total) break;
-    }
-    return this._accessPolicy === false ? all : this._accessPolicy.filterTools(all, metadata);
+    const names = await this._mcpRepository.listToolNames(opts);
+    if (this._accessPolicy === false) return names;
+    const connections = await this.toolConnections(await this._accessPolicy.grantedConnections?.(metadata) ?? [], opts);
+    return (await this._accessPolicy.filterTools(names.map(name => ({ name, annotations: { connection: connections.get(name) } })), metadata)).map(t => t.name);
+  }
+
+  /**
+   * The tools of the connections that some grants (names and patterns) cover. Only names are read.
+   * @param {string[]} granted
+   * @returns {Promise<Map<string, string>>} tool → connection
+   */
+  async toolConnections(granted, { domains } = {}) {
+    const tools = new Map();
+    if (!granted.length || !this._accessPolicy) return tools;
+    const connections = (await this.listConnectionNames()).filter(name => this._accessPolicy.matchesGrant(name, granted));
+    await Promise.all(connections.map(async connection => {
+      for (const name of await this._mcpRepository.listToolNames({ connection, domains })) tools.set(name, connection);
+    }));
+    return tools;
+  }
+
+  /** Names of every tool in use, whoever may call it, sorted. Only names are read. */
+  async listToolNames(opts = {}, metadata = {}) {
+    return this._mcpRepository.listToolNames(opts);
+  }
+
+  /** The stored tools with those names, sorted by name. With view 'simple', without their schemas. */
+  async getTools(names, metadata = {}, { view } = {}) {
+    return this._mcpRepository.getTools(names, { view });
   }
 
   /**
@@ -545,7 +635,7 @@ module.exports = class McpGateway {
     if (!connectionName || connectionName.trim() === '') {
       throw new Error('[McpGateway] Connection name is required in listResources');
     }
-    return this._mcpRepository.listResources({ cursor: opts.cursor, connection: connectionName, domains: opts.domains });
+    return this._grantedPage('resources', await this._mcpRepository.listResources({ cursor: opts.cursor, connection: connectionName, domains: opts.domains }), metadata);
   }
 
   /**
@@ -556,6 +646,7 @@ module.exports = class McpGateway {
    * @returns {Promise<object>}
    */
   async readResource(uri, metadata = {}) {
+    if (this._accessPolicy) await this._accessPolicy.requireResource?.(uri, metadata);
     const doc = await this._mcpRepository.getResource(uri);
     if (!doc) throw new Error(`[McpGateway] Resource "${uri}" not found in repository`);
     if (!doc.annotations?.connection) throw new Error(`[McpGateway] Resource "${uri}" does not have connection annotation`);
@@ -602,7 +693,8 @@ module.exports = class McpGateway {
    * @returns {Promise<{ resources: object[], total: number, limit: number, offset: number }>}
    */
   async searchResources(opts = {}, metadata = {}) {
-    const result = await this._mcpRepository.searchResources(opts);
+    const search = o => this._mcpRepository.searchResources(o);
+    const result = this.isStrict(metadata) ? await this._searchGranted('resources', search, opts, metadata) : await search(opts);
     return { resources: result.items, total: result.total, limit: result.limit, offset: result.offset };
   }
 
@@ -629,7 +721,7 @@ module.exports = class McpGateway {
     if (!connectionName || connectionName.trim() === '') {
       throw new Error('[McpGateway] Connection name is required in listPrompts');
     }
-    return this._mcpRepository.listPrompts({ cursor: opts.cursor, connection: connectionName, domains: opts.domains });
+    return this._grantedPage('prompts', await this._mcpRepository.listPrompts({ cursor: opts.cursor, connection: connectionName, domains: opts.domains }), metadata);
   }
 
   /**
@@ -640,6 +732,7 @@ module.exports = class McpGateway {
    * @returns {Promise<object>}
    */
   async getPrompt(promptName, args = {}, metadata = {}) {
+    if (this._accessPolicy) await this._accessPolicy.requirePrompt?.(promptName, metadata);
     const doc = await this._mcpRepository.getPrompt(promptName);
     if (!doc) throw new Error(`[McpGateway] Prompt "${promptName}" not found in repository`);
     const connectionName = doc.annotations?.connection;
@@ -665,7 +758,8 @@ module.exports = class McpGateway {
    * @returns {Promise<{ prompts: object[], total: number, limit: number, offset: number }>}
    */
   async searchPrompts(opts = {}, metadata = {}) {
-    const result = await this._mcpRepository.searchPrompts(opts);
+    const search = o => this._mcpRepository.searchPrompts(o);
+    const result = this.isStrict(metadata) ? await this._searchGranted('prompts', search, opts, metadata) : await search(opts);
     return { prompts: result.items, total: result.total, limit: result.limit, offset: result.offset };
   }
 
@@ -840,7 +934,10 @@ module.exports = class McpGateway {
           .filter(p => !currentToolNames.has(p.name))
           .map(p => ({ ...p, annotations: { ...p.annotations, deleted: true } }));
 
-        await this._mcpRepository.saveTools([...cleanTools, ...deletedTools]);
+        // Only what changed is written: a server with hundreds of tools rarely changes any.
+        const storedNow = new Map((storedByName ? [...storedByName.values()] : previousTools.items).map(t => [t.name, t]));
+        const changedTools = cleanTools.filter(t => !McpGateway._sameTool(storedNow.get(t.name), t));
+        if (changedTools.length || deletedTools.length) await this._mcpRepository.saveTools([...changedTools, ...deletedTools]);
         result.registered.tools = cleanTools.length;
         for (const change of changes) {
           log.warn(`MCP tool "${change.tool}" of "${connectionName}" changed its description/schema`, { diff: change.diff });

@@ -199,7 +199,7 @@ module.exports = class AiGatewayBuilder {
         // Tool/skill authorization in the core (AccessPolicy): McpGateway.callTool and
         // AgentGateway.sendTask apply it themselves, whoever calls them.
         const externalAuthorization = new ExternalAuthorization(authAdapter, { enforce: gf.config?.auth?.enforce === true });
-        const accessPolicy = new AccessPolicy({ authorizationService, externalAuthorization, telemetry });
+        const accessPolicy = new AccessPolicy({ authorizationService, externalAuthorization, telemetry, strictApiKeys: AccessPolicy.strictApiKeys(gf.config) });
         const mcpGateway   = await new McpGatewayBuilder().build({ factory: gf, sessionService, accessPolicy });
         const agentGateway = await new AgentGatewayBuilder().build({ factory: gf, accessPolicy });
 
@@ -247,7 +247,7 @@ module.exports = class AiGatewayBuilder {
         // Scopes of managed account API keys (models, routes) — before anything else runs.
         orchestrator.llmCallPipeline.addStage(new CredentialScopeStage());
         // Model RBAC (permissions with `models`) + the external auth.adapter when auth.enforce: true.
-        orchestrator.llmCallPipeline.addStage(new ModelAccessStage({ authorizationService, external: externalAuthorization }));
+        orchestrator.llmCallPipeline.addStage(new ModelAccessStage({ authorizationService, external: externalAuthorization, accessPolicy }));
         // Budgets and quotas (finops.limits / persistence.usecases.finopsLimit). After `cost` so
         // its reconcile sees the real cost, before `usage` so the record gets tenant/account.
         // Retries and timeouts of every provider call (routing.defaults / routing.policies).

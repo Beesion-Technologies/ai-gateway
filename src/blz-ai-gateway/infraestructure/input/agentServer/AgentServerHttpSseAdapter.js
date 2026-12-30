@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('AgentServerHttpSseAdapter');
-const fs                    = require('fs');
 const path                  = require('path');
 const yaml                  = require('js-yaml');   // npm i js-yaml
 const http                  = require('http');
+const SafeServer = require('../SafeServer.js');
 const AgentServerDispatcher = require('./AgentServerDispatcher');
 
 // POST bodies carry the full A2A task, including any attached file (base64
@@ -65,9 +65,8 @@ module.exports = class AgentServerHttpSseAdapter {
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   async start() {
-    this._httpServer = http.createServer((req, res) => this._handleRequest(req, res));
-    this._httpServer.keepAliveTimeout = 0;
-    this._httpServer.headersTimeout   = 0;
+    this._httpServer = http.createServer(SafeServer.request((req, res, url) => this._handleRequest(req, res, url)));
+    SafeServer.setTimeouts(this._httpServer);
     await new Promise((resolve, reject) => {
       // listen() never passes an error to its callback (that is the "listening" listener):
       // a bind failure (EADDRINUSE, EACCES) arrives as an "error" event, which would
@@ -75,29 +74,30 @@ module.exports = class AgentServerHttpSseAdapter {
       this._httpServer.once('error', reject);
       this._httpServer.listen(this._port, this._host, () => { this._httpServer.off('error', reject); resolve(); });
     });
+    this._stopHeartbeat = SafeServer.heartbeat(() => this._sessions.values());
     log.info(`listening on http://${this._host}:${this._port}${this._prefix || '/'}`);
   }
 
   async stop() {
+    this._stopHeartbeat?.();
     // Close all open SSE streams gracefully
     for (const res of this._sessions.values()) {
       try { res.end(); } catch (_) {}
     }
     this._sessions.clear();
     if (!this._httpServer) return;
-    await new Promise(resolve => this._httpServer.close(resolve));
+    await SafeServer.closeHttp(this._httpServer);
     this._httpServer = null;
   }
 
   // ─── Request handler ───────────────────────────────────────────────────────
 
-  async _handleRequest(req, res) {
+  async _handleRequest(req, res, url) {
     res.setHeader('Access-Control-Allow-Origin',   '*');
     res.setHeader('Access-Control-Allow-Headers',  'Content-Type, Authorization');
     res.setHeader('Access-Control-Expose-Headers', 'X-Session-Id');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
-    const url  = new URL(req.url, `http://${req.headers.host}`);
     const path = url.pathname;
     const p    = this._prefix;
 
@@ -111,6 +111,8 @@ module.exports = class AgentServerHttpSseAdapter {
 
         const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+        // Gone while it was being authenticated: its "close" already happened, nothing would remove the session.
+        if (req.socket.destroyed) return;
         res.setTimeout(0);
         res.writeHead(200, {
           'Content-Type':  'text/event-stream',
@@ -204,8 +206,7 @@ module.exports = class AgentServerHttpSseAdapter {
   _serveSwaggerJson(res) {
     if (!this._swaggerEnabled) { this._json(res, 404, { error: 'Not Found' }); return; }
     try {
-      const raw  = fs.readFileSync(this._swaggerSpecPath, 'utf8');
-      const spec = yaml.load(raw);
+      const spec = SafeServer.spec(this._swaggerSpecPath);
       const body = JSON.stringify(spec);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
       res.end(body);

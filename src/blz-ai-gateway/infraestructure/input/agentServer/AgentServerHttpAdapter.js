@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const log = require('../../../application/helper/Log.js').get('AgentServerHttpAdapter');
-const fs                    = require('fs');
 const path                  = require('path');
 const yaml                  = require('js-yaml');   // npm i js-yaml
 const http                  = require('http');
+const SafeServer = require('../SafeServer.js');
 const AgentServerDispatcher = require('./AgentServerDispatcher');
 
 /**
@@ -68,7 +68,8 @@ module.exports = class AgentServerHttpAdapter {
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   async start() {
-    this._httpServer = http.createServer((req, res) => this._handleRequest(req, res));
+    this._httpServer = http.createServer(SafeServer.request((req, res, url) => this._handleRequest(req, res, url)));
+    SafeServer.setTimeouts(this._httpServer);
     await new Promise((resolve, reject) => {
       // listen() never passes an error to its callback (that is the "listening" listener):
       // a bind failure (EADDRINUSE, EACCES) arrives as an "error" event, which would
@@ -81,13 +82,13 @@ module.exports = class AgentServerHttpAdapter {
 
   async stop() {
     if (!this._httpServer) return;
-    await new Promise(resolve => this._httpServer.close(resolve));
+    await SafeServer.closeHttp(this._httpServer);
     this._httpServer = null;
   }
 
   // ─── Request handler ───────────────────────────────────────────────────────
 
-  async _handleRequest(req, res) {
+  async _handleRequest(req, res, url) {
     res.setHeader('Access-Control-Allow-Origin',  '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     // Without it a browser allows only GET/POST/HEAD after a preflight: DELETE /agents/{name} and
@@ -95,7 +96,6 @@ module.exports = class AgentServerHttpAdapter {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
-    const url  = new URL(req.url, `http://${req.headers.host}`);
     const path = url.pathname;
     const p    = this._prefix;
 
@@ -253,8 +253,7 @@ module.exports = class AgentServerHttpAdapter {
   _serveSwaggerJson(res) {
     if (!this._swaggerEnabled) { this._json(res, 404, { error: 'Not Found' }); return; }
     try {
-      const raw  = fs.readFileSync(this._swaggerSpecPath, 'utf8');
-      const spec = yaml.load(raw);
+      const spec = SafeServer.spec(this._swaggerSpecPath);
       const body = JSON.stringify(spec);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
       res.end(body);
@@ -308,12 +307,8 @@ module.exports = class AgentServerHttpAdapter {
   // ─── Utilities ─────────────────────────────────────────────────────────────
 
   _readJson(req) {
-    return new Promise((resolve, reject) => {
-      const c = [];
-      req.on('data',  d  => c.push(d));
-      req.on('end',   () => { try { resolve(JSON.parse(Buffer.concat(c).toString())); } catch { resolve({}); } });
-      req.on('error', reject);
-    });
+    // A body that isn't JSON counts as empty; one that is too large or cut is an error.
+    return SafeServer.readJson(req).catch(err => { if (err instanceof SyntaxError) return {}; throw err; });
   }
 
   _json(res, status, body) {

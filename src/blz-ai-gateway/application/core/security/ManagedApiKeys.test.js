@@ -86,6 +86,36 @@ describe('Managed API keys', () => {
         expect((await service.listApiKeys(accountId, 'ana'))[0].lastUsedAt).not.toBeNull();
     });
 
+    test('roles: a key has only the chosen ones, while its user still has them; without a choice, all of them', async () => {
+        const { service, accountId } = await setup();
+        await service.setUserRoles(accountId, 'ana', ['reader', 'writer']);
+        const own = await service.createApiKey(accountId, 'ana', { roles: ['reader', ' reader '] });
+        const all = await service.createApiKey(accountId, 'ana', {});
+        expect((await service.listApiKeys(accountId, 'ana')).map(k => k.roles)).toEqual([['reader'], null]);
+        const adapter = new AuthenticationAccountApiKeyAdapter({ accountService: service });
+        const principal = async (apikey) => (await adapter.authenticate({ 'x-api-key': apikey })).principal;
+        expect(await principal(own.apikey)).toMatchObject({ roles: ['reader'], realm_access: { roles: ['reader'] }, rolesLimited: true });
+        expect((await principal(all.apikey)).roles).toEqual(['reader', 'writer']);
+        expect(await principal(all.apikey)).not.toHaveProperty('rolesLimited');
+
+        const rotated = await service.rotateApiKey(accountId, 'ana', own.id);
+        expect((await principal(rotated.apikey)).roles).toEqual(['reader']);
+
+        await service.setUserRoles(accountId, 'ana', ['writer', 'admin']);
+        expect(await principal(rotated.apikey)).toMatchObject({ roles: [], rolesLimited: true }); // never falls back to the user's
+        expect((await principal(all.apikey)).roles).toEqual(['writer', 'admin']);
+    });
+
+    test('roles: only roles its user has, never an empty list', async () => {
+        const { service, accountId } = await setup();
+        await service.setUserRoles(accountId, 'ana', ['reader']);
+        await expect(service.createApiKey(accountId, 'ana', { roles: ['reader', 'admin'] })).rejects.toMatchObject({ httpStatus: 400, code: 'ROLE_NOT_ASSIGNED' });
+        for (const roles of [[], 'reader', [''], [1]]) {
+            await expect(service.createApiKey(accountId, 'ana', { roles })).rejects.toMatchObject({ httpStatus: 400, code: 'INVALID_ROLES' });
+        }
+        expect(await service.listApiKeys(accountId, 'ana')).toEqual([]);
+    });
+
     test('validation: scopes, expiry, unknown key/user', async () => {
         const { service, accountId } = await setup();
         await expect(service.createApiKey(accountId, 'ana', { scopes: { planets: ['x'] } })).rejects.toMatchObject({ httpStatus: 400 });

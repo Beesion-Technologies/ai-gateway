@@ -4,7 +4,7 @@
 const { Client }           = require('@modelcontextprotocol/sdk/client/index.js');
 const { SSEClientTransport } = require('@modelcontextprotocol/sdk/client/sse.js');
 const { ListResourcesResultSchema, ListResourceTemplatesResultSchema, ListPromptsResultSchema } = require('@modelcontextprotocol/sdk/types.js');
-const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { withRetry, isTransientError, isUndeliveredError } = require('../../../../shared/RetryPolicy.js');
 const mcpEndpoint = require('../../../../shared/McpEndpoint.js');
 
 // Servers on @beesion/ai up to 1.5.4 end these lists with `nextCursor: null`, which the SDK rejects.
@@ -52,19 +52,22 @@ module.exports = class McpHttpSseClient {
     this._clientName    = clientName;
     this._clientVersion = clientVersion;
     this._client        = null;
-    this._transport     = null;
   }
 
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   async connect() {
     if (this._client) return;
+    this._connecting ??= this._doConnect().finally(() => { this._connecting = null; });
+    await this._connecting;
+  }
 
-    this._transport = new SSEClientTransport(
+  async _doConnect() {
+    const transport = new SSEClientTransport(
       new URL(this._url),
       { requestInit: { headers: this._headers } }
     );
-    this._client = new Client(
+    const client = new Client(
       { name: this._clientName, version: this._clientVersion },
       { capabilities: {}, timeout: this._timeout }
     );
@@ -72,24 +75,26 @@ module.exports = class McpHttpSseClient {
     let timer;
     try {
       await Promise.race([
-        this._client.connect(this._transport),
+        client.connect(transport),
         new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error(`MCP connect timeout (${this._timeout}ms): ${this._url}`)), this._timeout);
         })
       ]);
     } catch (err) {
-      await this.close(); // otherwise the event stream stays open, retrying
+      await client.close().catch(() => { }); // otherwise the event stream stays open, retrying
       throw err;
     } finally {
       clearTimeout(timer);
     }
+    // Only a client that is ready is shared, and one whose channel closed is forgotten.
+    client.onclose = () => { if (this._client === client) this._client = null; };
+    this._client = client;
   }
 
   async close() {
-    if (!this._client) return;
-    await this._client.close().catch(() => { });
-    this._client    = null;
-    this._transport = null;
+    const client = this._client;
+    this._client = null;
+    await client?.close().catch(() => { });
   }
 
   get isConnected() { return this._client !== null; }
@@ -127,7 +132,7 @@ module.exports = class McpHttpSseClient {
       { name, arguments: this._clean(args), ...(meta ? { _meta: meta } : {}) },
       undefined,
       { timeout: timeout ?? this._timeout }
-    ));
+    ), isUndeliveredError); // it may have been done: repeated only when it never arrived
   }
 
   /**
@@ -148,7 +153,7 @@ module.exports = class McpHttpSseClient {
       { name, arguments: this._clean({ ...args, ...this._buildAuthArgs(auth) }) },
       undefined,
       { timeout: timeout ?? this._timeout }
-    ));
+    ), isUndeliveredError); // it may have been done: repeated only when it never arrived
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────────
@@ -157,12 +162,19 @@ module.exports = class McpHttpSseClient {
     return this._client.request({ method, params: this._clean(params) }, LIST_SCHEMAS[method]);
   }
 
-  async _withRetry(fn) {
+  async _withRetry(fn, isRetryable = McpHttpSseClient._isTransient) {
+    let used;
     try {
-      return await withRetry(fn, { retries: 2, isRetryable: isTransientError, beforeRetry: () => this._reconnect() });
+      return await withRetry(async () => { await this.connect(); used = this._client; return fn(); },
+        { retries: 2, isRetryable, beforeRetry: (err) => this._reconnect(used, err) });
     } catch (err) {
       throw McpHttpSseClient._withHttpStatus(err);
     }
+  }
+
+  /** A server that forgot the session may also answer 404. */
+  static _isTransient(err) {
+    return isTransientError(err) || /session not found/i.test(err?.message || '');
   }
 
   /**
@@ -180,9 +192,9 @@ module.exports = class McpHttpSseClient {
     return err;
   }
 
-  async _reconnect() {
-    await this.close();
-    await this.connect();
+  /** Drops the client that failed, unless another call already did, or the failure was an HTTP 5xx of one request. */
+  async _reconnect(used, err) {
+    if (this._client && this._client === used && !/HTTP 5\d\d/.test(err?.message || '')) await this.close();
   }
 
   _buildAuthArgs(auth = {}) {

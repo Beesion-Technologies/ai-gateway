@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
-const { withRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { withRetry, isTransientError, isUndeliveredError } = require('../../../../shared/RetryPolicy.js');
 const UpstreamError = require('../../../application/helper/UpstreamError.js');
 
 /**
@@ -21,7 +21,8 @@ module.exports = class AiGatewayClientHttp {
    * @param {string} opts.url         - Base URL of the AiGatewayHttpAdapter. e.g. 'http://localhost:3000'
    * @param {string} [opts.pathPrefix=''] - Optional path prefix. e.g. '/api/v1'
    */
-  constructor({ url, pathPrefix = '' }) {
+  constructor({ url, pathPrefix = '', timeout = 120000 }) {
+    this._timeout = timeout;
     const prefix = (pathPrefix || '').replace(/\/+$/, '');
     this._base   = (url || '').replace(/\/+$/, '') + prefix;
   }
@@ -156,8 +157,8 @@ module.exports = class AiGatewayClientHttp {
   async a2aDeleteRole(roleName) {
     return await this._fetch('DELETE', `${this._base}/a2a/authorization/roles/${roleName}`); }
 
-  async a2aAddPermission(name, { extends: ext, tools, skills } = {}) {
-    return await this._fetch('POST', `${this._base}/a2a/authorization/permissions`, { name, extends: ext, tools, skills }); }
+  async a2aAddPermission(name, permission = {}) {
+    return await this._fetch('POST', `${this._base}/a2a/authorization/permissions`, { ...permission, name }); }
   async a2aListPermissions() {
     return await this._fetch('GET', `${this._base}/a2a/authorization/permissions`); }
   async a2aGetPermission(permissionName) {
@@ -289,11 +290,12 @@ module.exports = class AiGatewayClientHttp {
   // AiGateway pod restarting/being evicted mid-request. 4xx application
   // errors (bad params, not found) are not retried.
   async _fetch(method, url, body) {
-    return withRetry(() => this._fetchOnce(method, url, body), { retries: 2, isRetryable: isTransientError });
+    const creates = method === 'POST' && /\/(call|tasks\/send|reply)$/.test(url) && !url.endsWith('/llm/call'); // a tool or a new task: sent twice = done twice
+    return withRetry(() => this._fetchOnce(method, url, body), { retries: 2, isRetryable: creates ? isUndeliveredError : isTransientError });
   }
 
   async _fetchOnce(method, url, body) {
-    const init = { method, headers: { 'Content-Type': 'application/json' } };
+    const init = { method, headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(this._timeout) };
     if (body !== undefined && method !== 'GET') init.body = JSON.stringify(body);
     const res = await fetch(url, init);
     if (!res.ok) {

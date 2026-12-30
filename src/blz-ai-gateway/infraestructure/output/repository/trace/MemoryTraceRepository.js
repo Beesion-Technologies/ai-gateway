@@ -15,7 +15,10 @@ class MemoryTraceRepository extends ITraceRepository {
 
     async add(taskId, type, data) {
         if (!taskId) return;
-        if (!this._store.has(taskId)) this._store.set(taskId, []);
+        if (!this._store.has(taskId)) {
+            this._store.set(taskId, []);
+            if (this._store.size > 5000) this._store.delete(this._store.keys().next().value); // the oldest task
+        }
         this._store.get(taskId).push({ type, data, timestamp: new Date().toISOString() });
     }
 

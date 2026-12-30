@@ -3,7 +3,7 @@
 'use strict';
 
 const axios = require('axios');
-const { wrapAxiosWithRetry, isTransientError } = require('../../../../shared/RetryPolicy.js');
+const { wrapAxiosWithRetry, isRepeatableRequestError } = require('../../../../shared/RetryPolicy.js');
 
 /**
  * AgentGatewayHttpClient — HTTP client for AgentGatewayHttpServer.
@@ -32,7 +32,7 @@ module.exports = class AgentGatewayHttpClient {
     // Retries up to twice (3 attempts total) on network errors/5xx — e.g. the
     // target ai-gateway's federated peer restarting mid-request. 4xx
     // application errors are not retried.
-    this._client = wrapAxiosWithRetry(axios.create({ timeout: 0 }), { retries: 2, isRetryable: isTransientError });
+    this._client = wrapAxiosWithRetry(axios.create({ timeout: 120000 }), { retries: 2, isRetryable: isRepeatableRequestError });
   }
 
   // ─── Connections ───────────────────────────────────────────────────────────

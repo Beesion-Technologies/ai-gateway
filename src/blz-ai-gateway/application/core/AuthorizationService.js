@@ -2,11 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 
+const ShortCache = require('../helper/ShortCache.js');
+
+/** What a permission can grant: each one a list of names or '*' patterns (`connections`: whole MCP connections). */
+const GRANT_KINDS = Object.freeze(['tools', 'skills', 'resources', 'prompts', 'methods', 'models', 'connections']);
+/** Kinds that belong to an MCP connection: granting the connection grants them. */
+const CONNECTION_KINDS = Object.freeze(['tools', 'resources', 'prompts']);
+
+const emptyGrants = () => Object.fromEntries(GRANT_KINDS.map(kind => [kind, new Set()]));
+
+/** Adds the grants of `source` (Sets or lists; a missing kind adds nothing) to `target`. */
+function addGrants(target, source) {
+  for (const kind of GRANT_KINDS) for (const name of source[kind] ?? []) target[kind].add(name);
+  return target;
+}
+
 /**
  * AuthorizationService — role and permission-based access control.
  *
  * Model:
- *   Permission — grants sets of tools, skills, resources, and prompts.
+ *   Permission — grants sets of tools, skills, resources, prompts, methods, models and
+ *                whole MCP connections (GRANT_KINDS).
  *                Can extend other permissions (union semantics).
  *   Role       — holds a list of permissions and can extend other roles.
  *                Can declare requiresApproval entries: when a matching
@@ -16,7 +32,7 @@
  *   isToolAllowed   → resolves roles → permissions → tools   (wildcard-aware)
  *   isSkillAllowed  → resolves roles → permissions → skills  (wildcard-aware)
  *   isMethodAllowed → resolves roles → permissions → methods (wildcard-aware)
- *   resolveGrants   → returns { tools, skills, resources, prompts, methods } Sets
+ *   resolveGrants   → returns { tools, skills, resources, prompts, methods, models, connections } Sets
  *
  * Wildcard patterns are supported in tools, skills, and methods using glob-style '*':
  *   'debtorManagement__*'            — any tool in the debtorManagement namespace
@@ -48,9 +64,13 @@ module.exports = class AuthorizationService {
 
   /**
    * @param {object} authorizationRepository - Persists and queries roles and permissions.
+   * @param {{ cacheMs?: number }} [opts] - How long the grants of some roles are kept: a change made in
+   *   another process applies here that much later; one made here, at once.
    */
-  constructor(authorizationRepository) {
+  constructor(authorizationRepository, { cacheMs = 0 } = {}) {
     this._authorizationRepository = authorizationRepository;
+    this._grants = new ShortCache({ ttlMs: cacheMs });
+    this._regexps = new Map(); // pattern with '*' → RegExp
   }
 
   /**
@@ -80,22 +100,9 @@ module.exports = class AuthorizationService {
     for (const permission of permissions) {
       const existing = await this._getPermission(permission.name);
       const merged = existing
-        ? {
-          ...existing,
-          extends: permission.extends ?? existing.extends,
-          tools:   this._mergeStringArrays(existing.tools,    permission.tools),
-          skills:  this._mergeStringArrays(existing.skills,   permission.skills),
-          methods: this._mergeStringArrays(existing.methods,  permission.methods),
-          models:  this._mergeStringArrays(existing.models,   permission.models),
-        }
-        : {
-          name:    permission.name,
-          extends: permission.extends ?? [],
-          tools:   permission.tools   ?? [],
-          skills:  permission.skills  ?? [],
-          methods: permission.methods ?? [],
-          models:  permission.models  ?? [],
-        };
+        ? { ...existing, extends: permission.extends ?? existing.extends }
+        : { name: permission.name, extends: permission.extends ?? [] };
+      for (const kind of GRANT_KINDS) merged[kind] = this._mergeStringArrays(existing?.[kind], permission[kind]);
       await this._savePermission(merged);
     }
 
@@ -130,13 +137,15 @@ module.exports = class AuthorizationService {
    * @param {string[]} [opts.extends=[]] - Permission names this permission inherits from.
    * @param {string[]} [opts.tools=[]]   - Tool names granted by this permission.
    * @param {string[]} [opts.skills=[]]  - Skill names granted by this permission.
+   *   Likewise `resources` (URIs), `prompts`, `methods`, `models` and `connections`.
    * @returns {Promise<object>} Created permission document.
    * @throws {Error} If a permission with the same name already exists.
    */
-  async createPermission(name, { extends: extendsArr = [], tools = [], skills = [], methods = [], models = [] } = {}, metadata = {}) {
+  async createPermission(name, { extends: extendsArr, ...grants } = {}, metadata = {}) {
     const existing = await this._getPermission(name);
     if (existing) throw new Error(`Permission "${name}" already exists`);
-    const perm = { name, extends: extendsArr, tools, skills, methods, models };
+    const perm = { name, extends: extendsArr ?? [] };
+    for (const kind of GRANT_KINDS) perm[kind] = grants[kind] ?? [];
     await this._savePermission(perm);
     return perm;
   }
@@ -176,28 +185,25 @@ module.exports = class AuthorizationService {
   }
 
   /**
-   * Updates an existing permission by merging incoming values with union semantics.
-   * Only `extends`, `tools`, `skills`, and `methods` are merged — other fields are replaced.
+   * Updates an existing permission. By default the lists sent are ADDED to the stored ones;
+   * with `replace: true` each list sent takes the place of the stored one, which is the only
+   * way to take a grant out. A list left out is kept in both modes.
    *
    * @param {object}   permission           - Permission definition with updated values. Must include `name`.
    * @param {string[]} [permission.extends] - Additional permission names to inherit from.
    * @param {string[]} [permission.tools]   - Additional tool names to grant. Supports wildcard patterns.
    * @param {string[]} [permission.skills]  - Additional skill names to grant. Supports wildcard patterns.
    * @param {string[]} [permission.methods] - Additional dispatcher method names to grant. Supports wildcard patterns.
+   *   Likewise `resources`, `prompts`, `models` and `connections`.
+   * @param {boolean}  [permission.replace=false] - Replace the lists sent instead of adding to them.
    * @returns {Promise<object>} Updated permission document.
    * @throws {Error} If the permission is not found.
    */
   async updatePermission(permission, metadata = {}) {
     const existing = await this._getPermission(permission.name);
     if (!existing) throw new Error(`Permission "${permission.name}" not found`);
-    const merged = {
-      ...existing,
-      extends: this._mergeStringArrays(existing.extends,  permission.extends),
-      tools:   this._mergeStringArrays(existing.tools,    permission.tools),
-      skills:  this._mergeStringArrays(existing.skills,   permission.skills),
-      methods: this._mergeStringArrays(existing.methods,  permission.methods),
-      models:  this._mergeStringArrays(existing.models,   permission.models),
-    };
+    const merged = { ...existing };
+    for (const key of ['extends', ...GRANT_KINDS]) merged[key] = this._updatedList(existing[key], permission[key], permission.replace);
     await this._savePermission(merged);
     return merged;
   }
@@ -234,7 +240,7 @@ module.exports = class AuthorizationService {
    * @returns {Promise<void>}
    */
   async deletePermission(name, metadata = {}) {
-    return this._authorizationRepository.deletePermission(name, metadata);
+    return this._write(() => this._authorizationRepository.deletePermission(name, metadata));
   }
 
   // ─── 4. Roles — CRUD ──────────────────────────────────────────────────────
@@ -292,7 +298,8 @@ module.exports = class AuthorizationService {
 
   /**
    * Updates an existing role by merging incoming values with union semantics.
-   * `extends` and `permissions` are merged; `requiresApproval` is replaced entirely.
+   * `extends` and `permissions` are merged, or replaced with `replace: true` (the only way to
+   * take one out); `requiresApproval` is replaced entirely.
    *
    * @param {object}   role                        - Role definition with updated values. Must include `name`.
    * @param {string[]} [role.extends]              - Additional role names to inherit from.
@@ -306,8 +313,8 @@ module.exports = class AuthorizationService {
     if (!existing) throw new Error(`Role "${role.name}" not found`);
     const merged = {
       ...existing,
-      extends:          this._mergeStringArrays(existing.extends, role.extends),
-      permissions:      this._mergeStringArrays(existing.permissions, role.permissions),
+      extends:          this._updatedList(existing.extends, role.extends, role.replace),
+      permissions:      this._updatedList(existing.permissions, role.permissions, role.replace),
       requiresApproval: role.requiresApproval ?? existing.requiresApproval ?? [],
     };
     await this._saveRole(merged);
@@ -321,7 +328,7 @@ module.exports = class AuthorizationService {
    * @returns {Promise<void>}
    */
   async deleteRole(name, metadata = {}) {
-    return this._authorizationRepository.deleteRole(name, metadata);
+    return this._write(() => this._authorizationRepository.deleteRole(name, metadata));
   }
 
   // ─── 5. Permission engine ─────────────────────────────────────────────────
@@ -336,14 +343,34 @@ module.exports = class AuthorizationService {
    * @returns {Promise<boolean>}
    */
   async isToolAllowed(toolName, roles, metadata = {}) {
-    const roleList = this._normalizeRoles(roles);
-    for (const role of roleList) {
-      const roleDef = await this._getRole(role);
-      if (!roleDef) continue;
-      const { tools } = await this._resolveRoleGrants(roleDef, new Set());
-      if (this._matchesAny(toolName, tools)) return true;
-    }
-    return false;
+    return Boolean(await this._grantedBy('tools', toolName, await this.resolveGrants(roles)));
+  }
+
+  /**
+   * How to know the MCP connection of a tool, resource (by URI) or prompt, so that granting a connection
+   * grants everything in it. Set with the access policy of McpGateway; without it, connections grant nothing.
+   *
+   * @param {(kind: string, name: string) => Promise<string|null>} lookup
+   */
+  setConnectionLookup(lookup) {
+    this._connectionLookup = lookup;
+  }
+
+  /** Whether a resource (by URI) or a prompt is granted to any of the roles, by itself or with its connection. */
+  async isGranted(kind, name, roles) {
+    return Boolean(await this._grantedBy(kind, name, await this.resolveGrants(roles)));
+  }
+
+  /** @private The grant that covers a name: { grant, reason: 'name'|'pattern'|'connection' }, or null. */
+  async _grantedBy(kind, name, grants) {
+    if (grants[kind].has(name)) return { grant: name, reason: 'name' };
+    const cover = (value, patterns) => [...patterns].sort().find(p => this._matchesPattern(value, p));
+    const pattern = cover(name, grants[kind]);
+    if (pattern) return { grant: pattern, reason: 'pattern' };
+    if (!CONNECTION_KINDS.includes(kind) || !grants.connections.size || !this._connectionLookup) return null;
+    const connection = await this._connectionLookup(kind, name);
+    const grant = connection && cover(connection, grants.connections);
+    return grant ? { grant, reason: 'connection' } : null;
   }
 
   /**
@@ -351,16 +378,11 @@ module.exports = class AuthorizationService {
    * like tools, but ONLY once some permission grants models (see hasModelPermissions): a
    * deployment that never configured model permissions keeps every model open.
    * Patterns as for tools ('claude-*').
+   * `strict` (AccessPolicy.isStrict): always deny by default.
    */
-  async isModelAllowed(model, roles, metadata = {}) {
-    if (!(await this.hasModelPermissions())) return true;
-    for (const role of this._normalizeRoles(roles)) {
-      const roleDef = await this._getRole(role);
-      if (!roleDef) continue;
-      const { models } = await this._resolveRoleGrants(roleDef, new Set());
-      if (this._matchesAny(model, models)) return true;
-    }
-    return false;
+  async isModelAllowed(model, roles, metadata = {}, { strict = false } = {}) {
+    if (!strict && !(await this.hasModelPermissions())) return true;
+    return this._matchesAny(model, (await this.resolveGrants(roles)).models);
   }
 
   /** Whether any permission grants models (cached 30 s; reset when a permission is saved here). */
@@ -413,14 +435,7 @@ module.exports = class AuthorizationService {
    * @returns {Promise<boolean>}
    */
   async isSkillAllowed(skillName, roles, metadata = {}) {
-    const roleList = this._normalizeRoles(roles);
-    for (const role of roleList) {
-      const roleDef = await this._getRole(role);
-      if (!roleDef) continue;
-      const { skills } = await this._resolveRoleGrants(roleDef, new Set());
-      if (this._matchesAny(skillName, skills)) return true;
-    }
-    return false;
+    return this._matchesAny(skillName, (await this.resolveGrants(roles)).skills);
   }
 
   /**
@@ -433,14 +448,7 @@ module.exports = class AuthorizationService {
    * @returns {Promise<boolean>}
    */
   async isMethodAllowed(methodName, roles, metadata = {}) {
-    const roleList = this._normalizeRoles(roles);
-    for (const role of roleList) {
-      const roleDef = await this._getRole(role);
-      if (!roleDef) continue;
-      const { methods } = await this._resolveRoleGrants(roleDef, new Set());
-      if (this._matchesAny(methodName, methods)) return true;
-    }
-    return false;
+    return this._matchesAny(methodName, (await this.resolveGrants(roles)).methods);
   }
 
   /**
@@ -471,23 +479,62 @@ module.exports = class AuthorizationService {
    * tool lists before sending them to the LLM.
    *
    * @param {string|string[]} roles - Role name(s). Unknown or empty roles return empty Sets.
-   * @returns {Promise<{ tools: Set<string>, skills: Set<string>, resources: Set<string>, prompts: Set<string>, methods: Set<string> }>}
+   * @returns {Promise<{ tools: Set<string>, skills: Set<string>, resources: Set<string>, prompts: Set<string>, methods: Set<string>, models: Set<string>, connections: Set<string> }>}
    */
   async resolveGrants(roles, metadata = {}) {
-    const roleList = this._normalizeRoles(roles);
-    const tools = new Set(), skills = new Set(), resources = new Set(), prompts = new Set(), methods = new Set(), models = new Set();
-    for (const role of roleList) {
-      const roleDef = await this._getRole(role);
-      if (!roleDef) continue;
-      const grants = await this._resolveRoleGrants(roleDef, new Set());
-      grants.tools.forEach(t     => tools.add(t));
-      grants.skills.forEach(s    => skills.add(s));
-      grants.resources.forEach(r => resources.add(r));
-      grants.prompts.forEach(p   => prompts.add(p));
-      grants.methods.forEach(m   => methods.add(m));
-      (grants.models ?? []).forEach(m => models.add(m));
+    const asked = [...new Set(this._normalizeRoles(roles))].sort();
+    if (!asked.length) return emptyGrants();
+    return this._grants.get(JSON.stringify(asked), async () => {
+      const all = emptyGrants();
+      for (const { grants } of await this.explainGrants(asked)) addGrants(all, grants);
+      return all;
+    });
+  }
+
+  /**
+   * Where the grants of some roles come from: one entry per role asked for and permission it reaches,
+   * through the `extends` of roles and permissions. Read level by level, not one document at a time.
+   *
+   * @param {string|string[]} roles
+   * @returns {Promise<Array<{ role: string, permission: string, path: string[], grants: object }>>}
+   *   `path`: from the role to the permission, e.g. ['agent', 'viewer', 'bills-read'].
+   */
+  async explainGrants(roles) {
+    const asked = [...new Set(this._normalizeRoles(roles))];
+    const roleDefs = await this._loadWithExtends(asked, names => this._getRoles(names));
+    const permissionNames = [...roleDefs.values()].flatMap(r => r.permissions ?? []);
+    const permissionDefs = await this._loadWithExtends(permissionNames, names => this._getPermissions(names));
+
+    const found = [];
+    const walk = (defs, name, path, seen, visit) => {
+      const def = defs.get(name);
+      if (!def || seen.has(name)) return;
+      seen.add(name);
+      visit(def, [...path, name]);
+      for (const extended of def.extends ?? []) walk(defs, extended, [...path, name], seen, visit);
+    };
+    for (const role of asked) {
+      const seen = new Set();
+      walk(roleDefs, role, [], new Set(), (roleDef, rolePath) => {
+        for (const name of roleDef.permissions ?? []) {
+          walk(permissionDefs, name, rolePath, seen, (grants, path) => found.push({ role, permission: grants.name, path, grants }));
+        }
+      });
     }
-    return { tools, skills, resources, prompts, methods, models };
+    return found;
+  }
+
+  /** @private Documents by name with everything they extend, one read per level. */
+  async _loadWithExtends(names, read) {
+    const defs = new Map();
+    const asked = new Set();
+    for (let pending = [...new Set(names)]; pending.length;) {
+      pending.forEach(n => asked.add(n));
+      const docs = await read(pending);
+      docs.forEach(d => defs.set(d.name, d));
+      pending = [...new Set(docs.flatMap(d => d.extends ?? []))].filter(n => !asked.has(n));
+    }
+    return defs;
   }
 
   /** Whether a name is covered by one of resolveGrants()' sets (wildcards included). */
@@ -558,53 +605,40 @@ module.exports = class AuthorizationService {
     return [...methods].sort();
   }
 
-  // ─── 7. Resolution helpers (private) ──────────────────────────────────────
+  /**
+   * Everything the roles grant, resolved recursively, wildcard patterns as they are.
+   *
+   * @param {string|string[]} roles - Role name(s).
+   * @returns {Promise<{ tools: string[], skills: string[], resources: string[], prompts: string[], methods: string[], models: string[], connections: string[] }>} Sorted lists.
+   */
+  async listGrantsForRole(roles, metadata = {}) {
+    const grants = await this.resolveGrants(roles);
+    return Object.fromEntries(GRANT_KINDS.map(kind => [kind, [...grants[kind]].sort()]));
+  }
 
   /**
-   * Recursively resolves all grants for a role, following extends chains.
-   * Visits extended roles first, then merges grants from each direct permission.
-   * Cycle-safe via visitedRoles Set.
+   * Whether a role — not the caller's — covers a name, and through which grant.
    *
-   * @param {object} roleDef      - Role document.
-   * @param {Set}    visitedRoles - Accumulator tracking already-visited role names.
-   * @returns {Promise<{ tools: Set, skills: Set, resources: Set, prompts: Set }>}
+   * @param {string} roleName
+   * @param {string} kind - tools, skills, resources, prompts, methods, models or connections.
+   * @param {string} name
+   * @returns {Promise<{ role: string, kind: string, name: string, allowed: boolean, grantedBy: string|null, reason: 'name'|'pattern'|'connection'|'not-enforced'|'no-match'|'no-grants' }>}
    */
-  async _resolveRoleGrants(roleDef, visitedRoles) {
-    if (visitedRoles.has(roleDef.name)) {
-      return { tools: new Set(), skills: new Set(), resources: new Set(), prompts: new Set(), methods: new Set(), models: new Set() };
-    }
-    visitedRoles.add(roleDef.name);
-
-    const tools = new Set(), skills = new Set(), resources = new Set(), prompts = new Set(), methods = new Set(), models = new Set();
-
-    for (const extendedRoleName of roleDef.extends || []) {
-      const extendedRole = await this._getRole(extendedRoleName);
-      if (extendedRole) {
-        const grants = await this._resolveRoleGrants(extendedRole, visitedRoles);
-        grants.tools.forEach(t     => tools.add(t));
-        grants.skills.forEach(s    => skills.add(s));
-        grants.resources.forEach(r => resources.add(r));
-        grants.prompts.forEach(p   => prompts.add(p));
-        grants.methods.forEach(m   => methods.add(m));
-        (grants.models ?? []).forEach(m => models.add(m));
-      }
-    }
-
-    for (const permName of roleDef.permissions || []) {
-      const perm = await this._getPermission(permName);
-      if (perm) {
-        const grants = await this._resolvePermissionGrants(perm, new Set());
-        grants.tools.forEach(t     => tools.add(t));
-        grants.skills.forEach(s    => skills.add(s));
-        grants.resources.forEach(r => resources.add(r));
-        grants.prompts.forEach(p   => prompts.add(p));
-        grants.methods.forEach(m   => methods.add(m));
-        (grants.models ?? []).forEach(m => models.add(m));
-      }
-    }
-
-    return { tools, skills, resources, prompts, methods, models };
+  async checkGrant(roleName, kind, name) {
+    const bad = (message, code, httpStatus = 400) => Object.assign(new Error(message), { httpStatus, code });
+    if (!GRANT_KINDS.includes(kind)) throw bad(`kind must be one of: ${GRANT_KINDS.join(', ')}`, 'INVALID_GRANT_KIND');
+    if (typeof name !== 'string' || !name) throw bad('name is required', 'INVALID_GRANT_NAME');
+    if (!(await this._getRole(roleName))) throw bad(`Role "${roleName}" not found`, 'ROLE_NOT_FOUND', 404);
+    const result = (allowed, grantedBy, reason) => ({ role: roleName, kind, name, allowed, grantedBy, reason });
+    const all = await this.resolveGrants(roleName);
+    const grants = all[kind];
+    const granted = await this._grantedBy(kind, name, all);
+    if (granted) return result(true, granted.grant, granted.reason);
+    if (kind === 'models' && !(await this.hasModelPermissions())) return result(true, null, 'not-enforced');
+    return result(false, null, grants.size ? 'no-match' : 'no-grants');
   }
+
+  // ─── 7. Resolution helpers (private) ──────────────────────────────────────
 
   /**
    * Recursively resolves all grants for a permission, following extends chains.
@@ -616,34 +650,15 @@ module.exports = class AuthorizationService {
    * @returns {Promise<{ tools: Set, skills: Set, resources: Set, prompts: Set }>}
    */
   async _resolvePermissionGrants(perm, visitedPerms) {
-    if (visitedPerms.has(perm.name)) {
-      return { tools: new Set(), skills: new Set(), resources: new Set(), prompts: new Set(), methods: new Set(), models: new Set() };
-    }
+    const all = emptyGrants();
+    if (visitedPerms.has(perm.name)) return all;
     visitedPerms.add(perm.name);
-
-    const tools = new Set(), skills = new Set(), resources = new Set(), prompts = new Set(), methods = new Set(), models = new Set();
 
     for (const extendedPermName of perm.extends || []) {
       const extendedPerm = await this._getPermission(extendedPermName);
-      if (extendedPerm) {
-        const grants = await this._resolvePermissionGrants(extendedPerm, visitedPerms);
-        grants.tools.forEach(t     => tools.add(t));
-        grants.skills.forEach(s    => skills.add(s));
-        grants.resources.forEach(r => resources.add(r));
-        grants.prompts.forEach(p   => prompts.add(p));
-        grants.methods.forEach(m   => methods.add(m));
-        (grants.models ?? []).forEach(m => models.add(m));
-      }
+      if (extendedPerm) addGrants(all, await this._resolvePermissionGrants(extendedPerm, visitedPerms));
     }
-
-    (perm.tools     || []).forEach(t => tools.add(t));
-    (perm.skills    || []).forEach(s => skills.add(s));
-    (perm.resources || []).forEach(r => resources.add(r));
-    (perm.prompts   || []).forEach(p => prompts.add(p));
-    (perm.methods   || []).forEach(m => methods.add(m));
-    (perm.models    || []).forEach(m => models.add(m));
-
-    return { tools, skills, resources, prompts, methods, models };
+    return addGrants(all, perm);
   }
 
   /**
@@ -693,6 +708,7 @@ module.exports = class AuthorizationService {
    * @returns {boolean}
    */
   _matchesAny(value, patterns) {
+    if (patterns.has?.(value) || patterns.has?.('*')) return true;
     for (const pattern of patterns) {
       if (this._matchesPattern(value, pattern)) return true;
     }
@@ -711,9 +727,15 @@ module.exports = class AuthorizationService {
   _matchesPattern(value, pattern) {
     if (pattern === '*') return true;
     if (!pattern.includes('*')) return value === pattern;
-    // Escape regex special chars except '*', then replace '*' with '.*'
-    const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-    return new RegExp(`^${escaped}$`).test(value);
+    let regexp = this._regexps.get(pattern);
+    if (!regexp) {
+      // Escape regex special chars except '*', then replace '*' with '.*'
+      const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*');
+      regexp = new RegExp(`^${escaped}$`);
+      if (this._regexps.size >= 10000) this._regexps.clear();
+      this._regexps.set(pattern, regexp);
+    }
+    return regexp.test(value);
   }
 
   /**
@@ -730,6 +752,16 @@ module.exports = class AuthorizationService {
 
   // ─── 9. Array helpers (private) ───────────────────────────────────────────
 
+  /** A list after an update: added to the stored one, or in its place with `replace` (left out = kept). */
+  _updatedList(existing, incoming, replace) {
+    if (replace !== true) return this._mergeStringArrays(existing, incoming);
+    if (incoming === undefined || incoming === null) return existing ?? [];
+    if (!Array.isArray(incoming) || incoming.some(v => typeof v !== 'string' || !v.trim())) {
+      throw Object.assign(new Error('with replace, every list must be a list of names'), { httpStatus: 400, code: 'INVALID_GRANTS' });
+    }
+    return [...new Set(incoming.map(v => v.trim()))];
+  }
+
   /**
    * Merges two string arrays using union semantics.
    * The result contains all unique values from both arrays, preserving order
@@ -745,8 +777,20 @@ module.exports = class AuthorizationService {
 
   // ─── 10. Repository delegates (private) ────────────────────────────────────
 
+  async _getRoles(names) {
+    if (this._authorizationRepository.getRoles) return this._authorizationRepository.getRoles(names);
+    return (await Promise.all(names.map(n => this._getRole(n)))).filter(Boolean);
+  }
+  async _getPermissions(names) {
+    if (this._authorizationRepository.getPermissions) return this._authorizationRepository.getPermissions(names);
+    return (await Promise.all(names.map(n => this._getPermission(n)))).filter(Boolean);
+  }
   async _getPermission(name)  { return this._authorizationRepository.getPermission(name); }
   async _getRole(name)        { return this._authorizationRepository.getRole(name); }
-  async _savePermission(perm) { this._modelPermsCache = null; return this._authorizationRepository.savePermission(perm); }
-  async _saveRole(role)       { return this._authorizationRepository.saveRole(role); }
+  async _savePermission(perm) { return this._write(() => this._authorizationRepository.savePermission(perm)); }
+  async _saveRole(role)       { return this._write(() => this._authorizationRepository.saveRole(role)); }
+  /** A write: what was known is forgotten when it ends, whether it worked or not. */
+  async _write(write) {
+    try { return await write(); } finally { this._modelPermsCache = null; this._grants.clear(); }
+  }
 };

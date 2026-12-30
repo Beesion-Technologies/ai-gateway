@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 const WebSocket = require('ws');
+const keepWsAlive = require('../../../../shared/WsKeepAlive.js');
 const mcpEndpoint = require('../../../../shared/McpEndpoint.js');
 
 /**
@@ -72,7 +73,7 @@ module.exports = class McpWebSocketClient {
 
       ws.on('open', () => {
         clearTimeout(tid);
-        this._ws = ws;
+        this._ws = ws; keepWsAlive(ws);
         resolve();
       });
       ws.on('error', (err) => {
@@ -84,11 +85,17 @@ module.exports = class McpWebSocketClient {
     });
 
     // MCP initialize handshake
-    await this._rpc('initialize', {
-      protocolVersion: '2024-11-05',
-      capabilities:    {},
-      clientInfo:      { name: this._clientName, version: this._clientVersion }
-    });
+    try {
+      await this._rpc('initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities:    {},
+        clientInfo:      { name: this._clientName, version: this._clientVersion }
+      });
+    } catch (err) {
+      this._ws?.terminate(); // nobody would use, nor close, this socket
+      this._ws = null;
+      throw err;
+    }
 
     this._notify('notifications/initialized', {});
   }
@@ -172,6 +179,7 @@ module.exports = class McpWebSocketClient {
   _onMessage(raw) {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
     if (msg.id === undefined || msg.id === null) return;
 
     const pending = this._pending.get(msg.id);
