@@ -2692,7 +2692,9 @@ paths:
                     models: { type: array, items: { type: string } }
                     routes: { type: array, items: { type: string }, example: [llm.call, openai.embeddings] }
                     tools: { type: array, items: { type: string } }
+                    roles: { type: array, items: { type: string }, description: "Which of the user's roles the key gets (exact names; a missing list = all of them, now and later)." }
       responses:
+        '400': { description: 'INVALID_API_KEY_REQUEST, or ROLE_NOT_ASSIGNED: `scopes.roles` has a role the user does not have.' }
         '201': { description: 'The key (public view) plus `apikey` (plaintext, only now).' }
 
   /accounts/{accountId}/users/{username}/apikeys/{keyId}:
@@ -2725,7 +2727,7 @@ paths:
       tags: [Accounts]
       summary: The caller's own API keys
       responses:
-        '200': { description: '`{ accountId, username, keys: [...] }`' }
+        '200': { description: '`{ accountId, username, roles, keys: [...] }` — `roles`: the ones a new key may get in `scopes.roles`' }
     post:
       tags: [Accounts]
       summary: Create one of the caller's own API keys (same body as /accounts/…/apikeys)

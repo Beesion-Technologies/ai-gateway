@@ -3215,7 +3215,7 @@ module.exports = class AiGateway {
      * @returns {Promise<{username: string, apikey: string}>}
      */
     // ─── Managed API keys ─────────────────────────────────────────────
-    // Several keys per user, with expiry, scopes { models, routes, tools } and rotation.
+    // Several keys per user, with expiry, scopes { models, routes, tools, roles } and rotation.
     // security.apiKeyAdminRoles (when set) may manage anyone's keys; a user always manages
     // their own (also through /me/apikeys).
 
@@ -3239,10 +3239,12 @@ module.exports = class AiGateway {
         return this._requireAccounts().rotateApiKey(accountId, username, keyId, opts, metadata);
     }
 
-    /** The caller's own keys: { accountId, keys }. */
+    /** The caller's own keys: { accountId, username, roles, keys }; `roles` = the ones a new key may get. */
     async meListApiKeys(metadata = {}) {
         const { accountId, username } = await this._me(metadata);
-        return { accountId, username, keys: await this._requireAccounts().listApiKeys(accountId, username, metadata) };
+        const accounts = this._requireAccounts();
+        const user = (await accounts.listUsers(accountId, metadata)).find(u => u.username === username);
+        return { accountId, username, roles: user?.roles ?? [], keys: await accounts.listApiKeys(accountId, username, metadata) };
     }
 
     async meCreateApiKey(opts = {}, metadata = {}) {

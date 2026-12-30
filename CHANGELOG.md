@@ -14,6 +14,11 @@ First public release, based on `@beesion/ai` 1.6.0.
   example, Redis connections with TLS now verify the certificate of the server.
 - Node.js 24.15 or later is required.
 
+### Added
+
+- A personal API key can get only some of its owner's roles: `scopes.roles` when it is created. Without the list, it gets
+  all of them. `GET /me/apikeys` also returns the roles that a new key may get.
+
 ### Changed
 
 - The messages that were in Spanish are now in English: requests and responses blocked by the data protection, the results
