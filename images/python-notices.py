@@ -9,6 +9,7 @@ Usage: python-notices.py <file with the notice of the model>
 """
 import re
 import sys
+import sysconfig
 from importlib.metadata import distributions
 
 LICENSE_FILE = re.compile(r"(^|/)(licen[cs]es?|copying|notice|authors)[^/]*$|\.dist-info/licenses/", re.I)
@@ -34,8 +35,12 @@ print(f"{LINE}\nTHIRD-PARTY SOFTWARE NOTICES\n{LINE}\n")
 print("This image includes the Python packages listed below, each one with its own license. They are")
 print("provided \"AS IS\", without warranty of any kind, as stated in their licenses.\n")
 print("The packages of the operating system (Debian) have their licenses in /usr/share/doc/*/copyright,")
-print("and their source code in https://sources.debian.org. The license of Python is in")
-print("https://docs.python.org/3/license.html.\n")
+print("and are not modified. Their source code is in the image with the same name and version, and the")
+print("suffix \"-source\": docker.io/beesionllc/<image>:<version>-source\n")
+print("The license of Python is in " + sysconfig.get_path("stdlib") + "/LICENSE.txt.\n")
+print("Some packages include the runtime libraries of GCC (libgomp, libgfortran, libquadmath), under the")
+print("GPL 3.0 with the GCC Runtime Library Exception: see /usr/share/doc/libgcc-s1/copyright and")
+print("/usr/share/common-licenses/GPL-3. Their source code is in https://gcc.gnu.org/releases.html.\n")
 with open(sys.argv[1], encoding="utf-8") as f:
     print(f.read())
 

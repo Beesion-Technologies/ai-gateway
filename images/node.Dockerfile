@@ -29,6 +29,13 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
 COPY images/${SERVER}/package.json images/${SERVER}/package-lock.json ./
 RUN npm ci --omit=dev
+COPY images/node-notices.cjs /tmp/
+RUN node /tmp/node-notices.cjs > THIRD_PARTY_NOTICES.txt
+
+# ── The texts of the licenses of the Alpine packages, which Alpine does not include ──
+FROM debian:stable-slim AS licenses
+RUN mkdir /licenses && cd /usr/share/common-licenses && cp -L GPL-2 GPL-3 LGPL-2.1 MPL-2.0 /licenses/ \
+ && cp /usr/share/doc/libgcc-s1/copyright /licenses/GCC-RUNTIME-LIBRARY-EXCEPTION
 
 # ── The server's own files (entrypoint, beesion-ai.js, ai-gateway's llm-adapters/) ──
 FROM node:24-alpine AS server
@@ -44,6 +51,7 @@ ARG PORTS
 COPY --from=lib /lib/package.json ./node_modules/@beesionllc/ai-gateway/package.json
 COPY --from=lib /lib/dist ./node_modules/@beesionllc/ai-gateway/dist
 COPY --from=server /out ./
+COPY --from=licenses /licenses ./licenses
 COPY LICENSE NOTICE ./
 USER appuser
 LABEL org.opencontainers.image.title="bee-${SERVER}" \

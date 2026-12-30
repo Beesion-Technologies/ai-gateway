@@ -94,6 +94,7 @@
     "pack:check": "node scripts/pack-check.cjs",
     "prepublishOnly": "npm run deps:check && npm run licenses:check && npm run build && npm run pack:check",
     "images:build": "node scripts/images.cjs build",
+    "images:sources": "node scripts/images.cjs sources",
     "images:push": "node scripts/images.cjs push",
     "images:lock": "node scripts/images.cjs lock"
   }

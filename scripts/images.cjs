@@ -6,6 +6,7 @@
 //
 //   npm run images:lock  [-- --check]      after changing the library's or a server's dependencies
 //   npm run images:build [-- <image>...]   build (no names: the Node.js images)
+//   npm run images:sources [-- <image>...] build "<image>-source": the source code of the system packages
 //   npm run images:push  [-- <image>...]   push what was built; needs IMAGES_REGISTRY and a login
 //
 // Environment: CONTAINER_CLI (podman when installed, else docker), IMAGES_REGISTRY (localhost),
@@ -77,6 +78,15 @@ function build(names) {
     }
 }
 
+// The source code of the packages of Alpine or Debian. It is the same for the languages of Presidio.
+function sources(names) {
+    for (const name of names) {
+        const system = NODE_IMAGES.includes(name) ? 'alpine' : 'debian';
+        run(cli(), ['build', '--platform', PLATFORM, '-f', `images/sources.${system}.Dockerfile`, '--build-arg', `IMAGE=${refsOf(name)[0]}`,
+            '-t', `${REGISTRY}/bee-${name}:${versionOf(name)}-source`, 'images']);
+    }
+}
+
 function push(names) {
     if (!process.env.IMAGES_REGISTRY) die('set IMAGES_REGISTRY to push');
     for (const ref of names.flatMap(refsOf)) run(cli(), ['push', ref]);
@@ -85,8 +95,8 @@ function push(names) {
 const [command, ...args] = process.argv.slice(2);
 const names = args.length ? args : NODE_IMAGES;
 if (command === 'lock') lock({ check: args.includes('--check') });
-else if (command === 'build' || command === 'push') {
+else if (['build', 'sources', 'push'].includes(command)) {
     const unknown = names.filter(name => ![...NODE_IMAGES, ...PYTHON_IMAGES].includes(name));
     if (unknown.length) die(`unknown image: ${unknown.join(', ')} (available: ${[...NODE_IMAGES, ...PYTHON_IMAGES].join(', ')})`);
-    (command === 'build' ? build : push)(names);
-} else die('usage: images.cjs lock [--check] | build [<image>...] | push [<image>...]');
+    ({ build, sources, push })[command](names);
+} else die('usage: images.cjs lock [--check] | build | sources | push [<image>...]');
