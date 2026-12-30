@@ -20,7 +20,7 @@ docker run \
   -e MONGODB_CONNECTION='{"url":"mongodb://mongo:27017/ai","databaseName":"ai","ssl":false}' \
   -e REDIS_CONNECTION='{"host":"redis","port":6379}' \
   -p 3011:3011 -p 3012:3012 -p 3013:3013 \
-  beesionllc/mcp-restserver:2.0.0-rc.1
+  beesionllc/mcp-restserver:2.0.0-rc.2
 ```
 
 ## Administration API
