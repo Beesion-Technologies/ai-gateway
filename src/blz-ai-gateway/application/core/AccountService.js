@@ -157,9 +157,13 @@ module.exports = class AccountService {
         return { username: user.username, hasApiKey: !!user.apikeyHash || managed > 0, apikeyFromConfig: this._configUsernames.has(user.username), ...AccountService._rolesOf(user) };
     }
 
-    /** `{ roles }`, or nothing for a user without any. */
-    static _rolesOf(user) {
-        return user.roles?.length ? { roles: [...user.roles] } : {};
+    /**
+     * `{ roles }`, or nothing for a user without any. With a key's `scopes.roles`, only those of
+     * them the user still has: a role taken from the user is gone from every key.
+     */
+    static _rolesOf(user, scopes = null) {
+        const roles = (user.roles ?? []).filter(r => !scopes?.roles || scopes.roles.includes(r));
+        return roles.length ? { roles } : {};
     }
 
     // ─── Managed API keys: several per user, expiry, scopes, rotation ──
@@ -171,11 +175,15 @@ module.exports = class AccountService {
      * @param {string} [opts.name]
      * @param {string|null} [opts.expiresAt]   - ISO date; or expiresInDays
      * @param {number} [opts.expiresInDays]
-     * @param {{ models?: string[], routes?: string[], tools?: string[] }|null} [opts.scopes] - null = everything
+     * @param {{ models?: string[], routes?: string[], tools?: string[], roles?: string[] }|null} [opts.scopes] - null = everything;
+     *   `roles`: which of the user's roles the key gets (400 ROLE_NOT_ASSIGNED for one they don't have)
      * @returns {Promise<object>} the key's public view plus `apikey` (plaintext)
      */
     async createApiKey(accountId, username, { name = null, expiresAt = null, expiresInDays = null, scopes = null } = {}, metadata = {}) {
-        await this._requireUser(accountId, username);
+        const user = await this._requireUser(accountId, username);
+        const keyScopes = AccountService.normalizeScopes(scopes);
+        const missing = (keyScopes?.roles ?? []).filter(r => !(user.roles ?? []).includes(r));
+        if (missing.length) throw Object.assign(new Error(`user "${username}" doesn't have the role(s) ${missing.join(', ')}`), { httpStatus: 400, code: 'ROLE_NOT_ASSIGNED' });
         const plain = GENERATED_KEY_PREFIX + crypto.randomBytes(16).toString('hex');
         const key = {
             id: `ak_${crypto.randomBytes(6).toString('hex')}`,
@@ -187,7 +195,7 @@ module.exports = class AccountService {
             expiresAt: AccountService._expiry(expiresAt, expiresInDays, this._now()),
             lastUsedAt: null,
             status: 'active',
-            scopes: AccountService.normalizeScopes(scopes),
+            scopes: keyScopes,
             rotatedAt: null,
             previous: [],
         };
@@ -290,17 +298,20 @@ module.exports = class AccountService {
         return { id: key.id, apikey: key.encrypted && this._cipher ? await this._cipher.decrypt(key.encrypted) : null };
     }
 
-    /** { models?, routes?, tools? } of patterns ('*' or LIKE '%' wildcards), or null (= no restriction). */
+    /**
+     * { models?, routes?, tools? } of patterns ('*' or LIKE '%' wildcards) and roles? (exact names),
+     * or null (= no restriction).
+     */
     static normalizeScopes(scopes) {
         if (scopes === null || scopes === undefined) return null;
-        if (typeof scopes !== 'object' || Array.isArray(scopes)) throw Object.assign(new Error('scopes must be an object { models?, routes?, tools? }'), { httpStatus: 400, code: 'INVALID_API_KEY_REQUEST' });
+        if (typeof scopes !== 'object' || Array.isArray(scopes)) throw Object.assign(new Error('scopes must be an object { models?, routes?, tools?, roles? }'), { httpStatus: 400, code: 'INVALID_API_KEY_REQUEST' });
         const out = {};
-        for (const k of ['models', 'routes', 'tools']) {
+        for (const k of ['models', 'routes', 'tools', 'roles']) {
             if (scopes[k] === undefined || scopes[k] === null) continue;
             if (!Array.isArray(scopes[k]) || scopes[k].some(v => typeof v !== 'string' || !v)) throw Object.assign(new Error(`scopes.${k} must be a list of names/patterns`), { httpStatus: 400, code: 'INVALID_API_KEY_REQUEST' });
             out[k] = [...scopes[k]];
         }
-        for (const k of Object.keys(scopes)) if (!['models', 'routes', 'tools'].includes(k)) throw Object.assign(new Error(`unknown scope "${k}" (models, routes, tools)`), { httpStatus: 400, code: 'INVALID_API_KEY_REQUEST' });
+        for (const k of Object.keys(scopes)) if (!['models', 'routes', 'tools', 'roles'].includes(k)) throw Object.assign(new Error(`unknown scope "${k}" (models, routes, tools, roles)`), { httpStatus: 400, code: 'INVALID_API_KEY_REQUEST' });
         return Object.keys(out).length ? out : null;
     }
 
@@ -375,7 +386,7 @@ module.exports = class AccountService {
                 if (key.status !== 'active') return { rejected: 'revoked' };
                 if (stale || (key.expiresAt && Date.parse(key.expiresAt) <= now)) return { rejected: 'expired' };
                 this._touch(account.id, user.username, key.id);
-                return { account, username: user.username, credentialId: key.id, scopes: key.scopes ?? null, ...AccountService._rolesOf(user) };
+                return { account, username: user.username, credentialId: key.id, scopes: key.scopes ?? null, ...AccountService._rolesOf(user, key.scopes) };
             }
         }
         return null;

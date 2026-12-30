@@ -86,6 +86,28 @@ describe('Managed API keys', () => {
         expect((await service.listApiKeys(accountId, 'ana'))[0].lastUsedAt).not.toBeNull();
     });
 
+    test('scopes.roles: a key gets only those of its owner\'s roles, and never one the owner lost', async () => {
+        const { service, accountId } = await setup();
+        await service.setUserRoles(accountId, 'ana', ['reader', 'writer']);
+        const all = await service.createApiKey(accountId, 'ana', {});
+        const one = await service.createApiKey(accountId, 'ana', { scopes: { roles: ['reader'] } });
+        const none = await service.createApiKey(accountId, 'ana', { scopes: { roles: [] } });
+        const rolesOf = async (k) => (await service.resolveUserByApiKey(k.apikey)).roles;
+        expect(await rolesOf(all)).toEqual(['reader', 'writer']);
+        expect(await rolesOf(one)).toEqual(['reader']);
+        expect(await rolesOf(none)).toBeUndefined();
+        expect((await service.listApiKeys(accountId, 'ana'))[1].scopes).toEqual({ roles: ['reader'] });
+
+        const rotated = await service.rotateApiKey(accountId, 'ana', one.id, { graceSeconds: 0 });
+        expect(await rolesOf(rotated)).toEqual(['reader']);
+
+        await service.setUserRoles(accountId, 'ana', ['writer', 'admin']);
+        expect(await rolesOf(rotated)).toBeUndefined();
+        expect(await rolesOf(all)).toEqual(['writer', 'admin']);
+        await expect(service.createApiKey(accountId, 'ana', { scopes: { roles: ['reader'] } })).rejects.toMatchObject({ httpStatus: 400, code: 'ROLE_NOT_ASSIGNED' });
+        await expect(service.createApiKey(accountId, 'ana', { scopes: { roles: 'writer' } })).rejects.toMatchObject({ httpStatus: 400 });
+    });
+
     test('validation: scopes, expiry, unknown key/user', async () => {
         const { service, accountId } = await setup();
         await expect(service.createApiKey(accountId, 'ana', { scopes: { planets: ['x'] } })).rejects.toMatchObject({ httpStatus: 400 });
