@@ -6,7 +6,7 @@
 # and NODE_AUTH_TOKEN below. It will be tied to this file name and to the "npm" environment.
 # The publish job waits for the approval configured in the "npm" environment.
 #
-# Docker Hub: the "docker" environment has the variable DOCKERHUB_USERNAME and the secret
+# Docker Hub: the "dockerhub" environment has the variable DOCKERHUB_USERNAME and the secret
 # BEESION_DOCKERHUB_TOKEN, an access token with permission to write in the three
 # repositories.
 name: Release
@@ -92,7 +92,7 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: docker
+    environment: dockerhub
     strategy:
       fail-fast: false # each image can be published again on its own
       matrix:
