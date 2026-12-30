@@ -7,8 +7,7 @@ const ForbiddenError = require('../../helper/ForbiddenError.js');
 
 /**
  * CredentialScope — what a managed account API key may use, carried as
- * metadata.origin.scopes = { models?, routes?, tools?, roles? } (absent list = no restriction; `roles`
- * already applied to origin.roles by AccountService.resolveUserByApiKey).
+ * metadata.origin.scopes = { models?, routes?, tools? } (absent list = no restriction).
  * Patterns: exact names, '*' (anything), or a wildcard at the start/end ('claude-*', '%-mini').
  * Out of scope → 403 CREDENTIAL_SCOPE_DENIED.
  */
