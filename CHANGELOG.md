@@ -12,7 +12,7 @@ First public release, based on `@beesion/ai` 1.6.0.
 - The package is now `@beesionllc/ai-gateway`, published on npmjs.org.
 - It needs `@beesionllc/commons` 6 instead of `@blazedpath/commons`. Read the breaking changes in its changelog: for
   example, Redis connections with TLS now verify the certificate of the server.
-- Node.js 22.22.2 or later is required (24.15 or later if you use Node.js 24).
+- Node.js 24.15 or later is required.
 
 ### Changed
 

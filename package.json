@@ -16,7 +16,7 @@
     "url": "https://github.com/Beesion-Technologies/ai-gateway/issues"
   },
   "engines": {
-    "node": "^22.22.2 || >=24.15.0"
+    "node": ">=24.15.0"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
