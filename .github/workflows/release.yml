@@ -77,12 +77,18 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       # Publishes the exact file that was checked. Pre-releases do not become the default version.
-      # npm rejects the provenance of private repositories.
+      # npm rejects the provenance of private repositories, and publishing a version twice: when all the
+      # jobs are run again, a version that is already in npm is left as it is.
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.BEESION_NPM_TOKEN }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
+          package="@beesionllc/ai-gateway@${GITHUB_REF_NAME#v}"
+          if [[ -n "$(npm view "$package" version 2>/dev/null)" ]]; then
+            echo "::notice::$package is already in npm: not published again"
+            exit 0
+          fi
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
           if [[ "$PRIVATE_REPOSITORY" == true ]]; then provenance=false; else provenance=true; fi
           npm publish ./release/*.tgz --access public --provenance="$provenance" --tag "$tag"
@@ -144,6 +150,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::notice::The release $GITHUB_REF_NAME already exists"
+            exit 0
+          fi
           options=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" release/*.tgz release/sbom.cdx.json \
