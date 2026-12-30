@@ -1,0 +1,83 @@
+# Publishes ai-presidio or ai-moondream to Docker Hub. It is started by hand from the Actions page, on main,
+# because these images have their own version (images/<image>/VERSION) and not that of the npm package.
+#
+# It uses the "dockerhub" environment, like release.yml. Its token needs permission to write in
+# beesionllc/ai-presidio and beesionllc/ai-moondream.
+name: Python images
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image to publish
+        type: choice
+        options: [ai-presidio, ai-moondream]
+        required: true
+      replace:
+        description: Replace the version if it is already published
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-images-${{ inputs.image }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.image }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: dockerhub
+    env:
+      CONTAINER_CLI: docker
+      IMAGES_TAG: build
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the version, and check that it is not published
+        env:
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          version=$(tr -d '[:space:]' < "images/$IMAGE/VERSION")
+          if [[ "$IMAGE" == ai-presidio ]]; then suffixes='-es -pt -en'; else suffixes=''; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SUFFIXES=$suffixes" >> "$GITHUB_ENV"
+          # The source code is the first thing that is pushed.
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/beesionllc/$IMAGE/tags/$version-source")
+          if [[ "$status" == 200 && "$REPLACE" != true ]]; then
+            echo "::error::beesionllc/$IMAGE:$version is already published. Change images/$IMAGE/VERSION, or choose to replace it."
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run images:build -- "$IMAGE"
+      - name: Check the images
+        run: |
+          if [[ -n "$SUFFIXES" ]]; then read -ra suffixes <<< "$SUFFIXES"; else suffixes=(''); fi
+          for suffix in "${suffixes[@]}"; do
+            scripts/image-check.sh "$IMAGE" "localhost/bee-$IMAGE:build$suffix"
+          done
+      - run: npm run images:sources -- "$IMAGE"
+      # Pushes the exact images that were checked, after their source code. The credentials are only
+      # available in this step.
+      - name: Push
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.BEESION_DOCKERHUB_TOKEN }}
+        run: |
+          docker login --username "$DOCKERHUB_USERNAME" --password-stdin <<< "$DOCKERHUB_TOKEN"
+          if [[ -n "$SUFFIXES" ]]; then read -ra suffixes <<< "-source $SUFFIXES"; else suffixes=(-source ''); fi
+          for suffix in "${suffixes[@]}"; do
+            docker tag "localhost/bee-$IMAGE:build$suffix" "beesionllc/$IMAGE:$VERSION$suffix"
+            docker push "beesionllc/$IMAGE:$VERSION$suffix"
+          done
+          docker logout
