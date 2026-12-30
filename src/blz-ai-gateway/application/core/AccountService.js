@@ -172,10 +172,11 @@ module.exports = class AccountService {
      * @param {string|null} [opts.expiresAt]   - ISO date; or expiresInDays
      * @param {number} [opts.expiresInDays]
      * @param {{ models?: string[], routes?: string[], tools?: string[] }|null} [opts.scopes] - null = everything
+     * @param {string[]|null} [opts.roles] - which of the user's roles the key has; null = all of them, always
      * @returns {Promise<object>} the key's public view plus `apikey` (plaintext)
      */
-    async createApiKey(accountId, username, { name = null, expiresAt = null, expiresInDays = null, scopes = null } = {}, metadata = {}) {
-        await this._requireUser(accountId, username);
+    async createApiKey(accountId, username, { name = null, expiresAt = null, expiresInDays = null, scopes = null, roles = null } = {}, metadata = {}) {
+        const user = await this._requireUser(accountId, username);
         const plain = GENERATED_KEY_PREFIX + crypto.randomBytes(16).toString('hex');
         const key = {
             id: `ak_${crypto.randomBytes(6).toString('hex')}`,
@@ -188,6 +189,7 @@ module.exports = class AccountService {
             lastUsedAt: null,
             status: 'active',
             scopes: AccountService.normalizeScopes(scopes),
+            roles: AccountService.normalizeKeyRoles(roles, user),
             rotatedAt: null,
             previous: [],
         };
@@ -229,7 +231,7 @@ module.exports = class AccountService {
     async listApiKeys(accountId, username, metadata = {}) {
         const user = await this._requireUser(accountId, username);
         const keys = (user.apikeys ?? []).map(k => AccountService._publicKey(k, this._now()));
-        if (user.apikeyHash) keys.unshift({ id: 'legacy', name: 'legacy (single personal key)', prefix: null, createdAt: null, expiresAt: null, lastUsedAt: null, status: 'active', scopes: null, rotatedAt: null, previous: 0 });
+        if (user.apikeyHash) keys.unshift({ id: 'legacy', name: 'legacy (single personal key)', prefix: null, createdAt: null, expiresAt: null, lastUsedAt: null, status: 'active', scopes: null, roles: null, rotatedAt: null, previous: 0 });
         return keys;
     }
 
@@ -265,7 +267,7 @@ module.exports = class AccountService {
             if (!user.apikeyHash) throw AccountService._notFound(keyId);
             const key = {
                 id: `ak_${crypto.randomBytes(6).toString('hex')}`, name: 'migrated from the legacy key', ...secret,
-                createdAt: new Date(now).toISOString(), expiresAt: null, lastUsedAt: null, status: 'active', scopes: null,
+                createdAt: new Date(now).toISOString(), expiresAt: null, lastUsedAt: null, status: 'active', scopes: null, roles: null,
                 previous: graceSeconds ? [{ prefix: null, hash: user.apikeyHash, expiresAt: graceUntil }] : [],
             };
             await this._accountRepository.addUserApiKey(accountId, username, key);
@@ -304,6 +306,28 @@ module.exports = class AccountService {
         return Object.keys(out).length ? out : null;
     }
 
+    /** The roles of a key: some of its user's (400 ROLE_NOT_ASSIGNED otherwise), or null (= all of them). */
+    static normalizeKeyRoles(roles, user) {
+        if (roles === null || roles === undefined) return null;
+        if (!Array.isArray(roles) || !roles.length || roles.some(r => typeof r !== 'string' || !r.trim())) {
+            throw Object.assign(new Error('roles must be a non-empty list of role names (leave it out for all the roles of the user)'), { httpStatus: 400, code: 'INVALID_ROLES' });
+        }
+        const names = [...new Set(roles.map(r => r.trim()))];
+        const missing = names.filter(r => !(user.roles ?? []).includes(r));
+        if (missing.length) throw Object.assign(new Error(`user "${user.username}" does not have the role "${missing.join('", "')}"`), { httpStatus: 400, code: 'ROLE_NOT_ASSIGNED' });
+        return names;
+    }
+
+    /**
+     * What a key with its own roles authenticates with: those its user STILL has, so taking a role
+     * from the user takes it from every key. `rolesLimited` tells it from a key with all of them.
+     */
+    static _rolesOfKey(key, user) {
+        if (!Array.isArray(key.roles)) return AccountService._rolesOf(user);
+        const roles = key.roles.filter(r => (user.roles ?? []).includes(r));
+        return { ...(roles.length ? { roles } : {}), rolesLimited: true };
+    }
+
     static _expiry(expiresAt, expiresInDays, now) {
         if (expiresAt) {
             const t = Date.parse(expiresAt);
@@ -321,7 +345,7 @@ module.exports = class AccountService {
         const expired = k.expiresAt && Date.parse(k.expiresAt) <= now;
         return {
             id: k.id, name: k.name ?? null, prefix: k.prefix ?? null, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null,
-            lastUsedAt: k.lastUsedAt ?? null, status: k.status === 'active' && expired ? 'expired' : k.status, scopes: k.scopes ?? null,
+            lastUsedAt: k.lastUsedAt ?? null, status: k.status === 'active' && expired ? 'expired' : k.status, scopes: k.scopes ?? null, roles: k.roles ?? null,
             rotatedAt: k.rotatedAt ?? null, previous: (k.previous ?? []).filter(p => Date.parse(p.expiresAt) > now).length,
         };
     }
@@ -352,7 +376,7 @@ module.exports = class AccountService {
      * is one-way, this only ever compares.
      * Managed keys: only active, unexpired ones (and a rotated-out secret until its grace ends).
      * @param {string} plainApiKey
-     * @returns {Promise<{account: object, username: string, credentialId?: string, scopes?: object|null, roles?: string[]}|{ rejected: 'expired'|'revoked' }|null>}
+     * @returns {Promise<{account: object, username: string, credentialId?: string, scopes?: object|null, roles?: string[], rolesLimited?: boolean}|{ rejected: 'expired'|'revoked' }|null>}
      */
     async resolveUserByApiKey(plainApiKey, metadata = {}) {
         // Current hash format first, then the legacy one (keys stored before the HKDF-derived HMAC key).
@@ -375,7 +399,7 @@ module.exports = class AccountService {
                 if (key.status !== 'active') return { rejected: 'revoked' };
                 if (stale || (key.expiresAt && Date.parse(key.expiresAt) <= now)) return { rejected: 'expired' };
                 this._touch(account.id, user.username, key.id);
-                return { account, username: user.username, credentialId: key.id, scopes: key.scopes ?? null, ...AccountService._rolesOf(user) };
+                return { account, username: user.username, credentialId: key.id, scopes: key.scopes ?? null, ...AccountService._rolesOfKey(key, user) };
             }
         }
         return null;

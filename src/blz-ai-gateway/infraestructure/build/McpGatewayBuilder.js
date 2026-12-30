@@ -60,7 +60,7 @@ module.exports = class McpGatewayBuilder {
 
         // ── MCP connections ───────────────────────────────────────────────────────
         for (const conn of gf.buildMcpConnections()) {
-            await mcpGateway.addConnection(conn);
+            await mcpGateway.bootConnection(conn);
         }
 
         return mcpGateway;

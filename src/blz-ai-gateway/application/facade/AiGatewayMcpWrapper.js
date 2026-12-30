@@ -69,18 +69,22 @@ module.exports = class AiGatewayMcpWrapper {
 
     /**
      * Lists the tools the caller may call (role grants and API key scopes); without an
-     * authenticated caller, all the registered ones. Bridges MCP cursor-based pagination to AiGateway offset-based search.
+     * authenticated caller, all the registered ones. In pages of `pageSize`: ask again with
+     * `nextCursor` until it is missing.
      *
      * @param {object} [params={}]
      * @param {string} [params.cursor]
      * @returns {Promise<{ tools: object[], nextCursor?: string }>}
      */
     async listTools(params = {}, caller = {}) {
-        const { offset, limit } = this._decodeCursor(params?.cursor);
         const metadata = this._metadataFor(caller);
-        const { tools, total } = caller?.principal
-            ? await this._ai.mcpSearchCallableTools({ limit, offset }, metadata)
-            : await this._ai.mcpSearchTools({ limit, offset }, metadata);
+        if (caller?.principal) {
+            const after = params?.cursor ? Buffer.from(params.cursor, 'base64url').toString('utf8') : null;
+            const { tools, next } = await this._ai.mcpSearchCallableTools({ limit: this._pageSize, after }, metadata);
+            return { tools, ...(next ? { nextCursor: Buffer.from(next, 'utf8').toString('base64url') } : {}) };
+        }
+        const { offset, limit } = this._decodeCursor(params?.cursor);
+        const { tools, total } = await this._ai.mcpSearchTools({ limit, offset }, metadata);
         return { tools, ...this._nextCursor(offset, limit, total) };
     }
 

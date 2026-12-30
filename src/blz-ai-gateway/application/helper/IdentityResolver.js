@@ -106,6 +106,8 @@ module.exports = class IdentityResolver {
         if (typeof principal.credentialId === 'string') origin.credentialId = principal.credentialId;
         // scopes (managed account API keys): what this credential may use — models, routes, tools.
         if (principal.scopes && typeof principal.scopes === 'object') origin.scopes = principal.scopes;
+        // The key has only some of its user's roles (origin.roles already carries just those).
+        if (principal.rolesLimited === true) origin.rolesLimited = true;
         return CallerCredentials.attach({
             origin,
             connection: null,

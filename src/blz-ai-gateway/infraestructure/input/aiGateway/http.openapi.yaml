@@ -720,6 +720,11 @@ components:
           type: array
           items:
             type: string
+        replace:
+          type: boolean
+          default: false
+          writeOnly: true
+          description: Only when updating. The lists sent replace the stored ones instead of being added to them (the only way to take one out); a list left out is kept.
 
     Permission:
       type: object
@@ -736,6 +741,36 @@ components:
           type: array
           items:
             type: string
+        resources:
+          type: array
+          description: MCP resource URIs
+          items:
+            type: string
+        prompts:
+          type: array
+          description: MCP prompt names
+          items:
+            type: string
+        models:
+          type: array
+          description: LLM models. Once any permission grants models, a role without them can use none.
+          items:
+            type: string
+        connections:
+          type: array
+          description: Whole MCP connections
+          items:
+            type: string
+        methods:
+          type: array
+          description: RPC methods of the gateway
+          items:
+            type: string
+        replace:
+          type: boolean
+          default: false
+          writeOnly: true
+          description: Only when updating. The lists sent replace the stored ones instead of being added to them (the only way to take one out); a list left out is kept.
 
     Approval:
       type: object
@@ -2069,6 +2104,55 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /a2a/authorization/roles/{roleName}/grants:
+    parameters:
+      - name: roleName
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [A2A - Authorization]
+      summary: List everything a role grants, resolved through its permissions and extends
+      responses:
+        '200': { description: '`{ tools, skills, resources, prompts, methods, models, connections }`, each a sorted list of names or patterns' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /a2a/authorization/roles/{roleName}/check:
+    parameters:
+      - name: roleName
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [A2A - Authorization]
+      summary: Whether a role covers a name, and through which grant
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string }, description: 'tools, skills, resources, prompts, methods, models or connections' }
+        - { name: name, in: query, required: true, schema: { type: string }, description: 'What to check, e.g. a tool name' }
+      responses:
+        '200': { description: '`{ role, kind, name, allowed, grantedBy, reason }`; reason: name, pattern, connection (its MCP connection is granted), not-enforced (no permission lists models), no-match or no-grants' }
+        '400': { description: 'INVALID_GRANT_KIND or INVALID_GRANT_NAME' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'ROLE_NOT_FOUND' }
+
+  /a2a/authorization/grant-options:
+    get:
+      tags: [A2A - Authorization]
+      summary: What permissions and roles can be made of
+      description: >
+        For each kind: patterns first, then what exists today, then what the edited permission already has.
+        Kinds that could not be read are listed in `unavailable`. Requires security.userRoleAdminRoles, when set.
+      parameters:
+        - { name: permission, in: query, schema: { type: string }, description: 'The permission being edited' }
+        - { name: role, in: query, schema: { type: string }, description: 'The role being edited' }
+        - { name: patterns, in: query, schema: { type: boolean, default: true }, description: 'false: names only, without patterns' }
+      responses:
+        '200': { description: '`{ tools, skills, models, connections, resources, prompts, permissions, roles, unavailable }`, lists of names' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'USER_ROLES_FORBIDDEN, or API_KEY_NOT_ALLOWED when called with an API key.' }
+
   /a2a/authorization/permissions:
     post:
       tags: [A2A - Authorization]
@@ -2668,7 +2752,7 @@ paths:
         - { name: accountId, in: path, required: true, schema: { type: string } }
         - { name: username, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`[{ id, name, prefix, createdAt, expiresAt, lastUsedAt, status: active|expired|revoked, scopes, rotatedAt, previous }]`' }
+        '200': { description: '`[{ id, name, prefix, createdAt, expiresAt, lastUsedAt, status: active|expired|revoked, scopes, roles, rotatedAt, previous }]`. `roles`: null = all the roles of the user.' }
         '403': { description: 'Another user''s keys without security.apiKeyAdminRoles (API_KEY_FORBIDDEN).' }
     post:
       tags: [Accounts]
@@ -2692,7 +2776,15 @@ paths:
                     models: { type: array, items: { type: string } }
                     routes: { type: array, items: { type: string }, example: [llm.call, openai.embeddings] }
                     tools: { type: array, items: { type: string } }
+                roles:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                  description: >
+                    Which of the user's roles the key has. Left out = all of them, also the ones the user gets later.
+                    A role taken from the user is taken from the key too. A key with its own roles can't manage API keys.
       responses:
+        '400': { description: 'INVALID_API_KEY_REQUEST, INVALID_ROLES, or ROLE_NOT_ASSIGNED (a role the user does not have).' }
         '201': { description: 'The key (public view) plus `apikey` (plaintext, only now).' }
 
   /accounts/{accountId}/users/{username}/apikeys/{keyId}:
@@ -2725,7 +2817,7 @@ paths:
       tags: [Accounts]
       summary: The caller's own API keys
       responses:
-        '200': { description: '`{ accountId, username, keys: [...] }`' }
+        '200': { description: '`{ accountId, username, roles, keys: [...] }` (`roles`: the ones a new key can have)' }
     post:
       tags: [Accounts]
       summary: Create one of the caller's own API keys (same body as /accounts/…/apikeys)
@@ -5238,6 +5330,33 @@ paths:
         required: true
         schema:
           type: string
+    get:
+      tags: [Accounts]
+      summary: The gateway roles of a user, and the ones they could still get
+      responses:
+        '200': { description: '`{ roles: [{ name, permissions, exists }], available: [name] }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Accounts]
+      summary: Add gateway roles to a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                roles:
+                  type: array
+                  items: { type: string }
+              required: [roles]
+      responses:
+        '200': { description: The user }
+        '400': { description: 'INVALID_ROLES, or UNKNOWN_ROLE when a role does not exist.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'USER_ROLES_FORBIDDEN, or API_KEY_NOT_ALLOWED when called with an API key.' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Accounts]
       summary: Set the gateway roles of a user's API keys
@@ -5266,6 +5385,79 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: 'USER_ROLES_FORBIDDEN, or API_KEY_NOT_ALLOWED when called with an API key.' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /accounts/{accountId}/users/{username}/access:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Accounts]
+      summary: What a user may use with their API keys, and through which role and permission
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [models, tools, resources, prompts, skills, connections] } }
+        - { name: apikey, in: query, schema: { type: string }, description: 'Id of one API key: its roles and scopes only' }
+        - { name: q, in: query, schema: { type: string }, description: 'Searches names, descriptions, roles and permissions' }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: '`{ kind, enforced, roles, items: [{ name, description, via: [{ role, permission, grant, viaConnection, path }] }], total, limit, offset }`. `enforced` false: roles do not limit this kind, all of it can be used.' }
+        '400': { description: 'INVALID_ACCESS_KIND or INVALID_PAGE' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'USER_NOT_FOUND or API_KEY_NOT_FOUND' }
+        '409': { description: 'API_KEY_NOT_ACTIVE' }
+        '403': { description: 'API_KEY_FORBIDDEN or API_KEY_NOT_ALLOWED: another user, without permission to manage their keys' }
+
+  /me/access:
+    get:
+      tags: [Accounts]
+      summary: What the caller may use, and through which role and permission
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [models, tools, resources, prompts, skills, connections] } }
+        - { name: apikey, in: query, schema: { type: string }, description: 'Id of one API key: its roles and scopes only' }
+        - { name: q, in: query, schema: { type: string }, description: 'Searches names, descriptions, roles and permissions' }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: '`{ kind, enforced, roles, items: [{ name, description, via: [{ role, permission, grant, viaConnection, path }] }], total, limit, offset }`. `enforced` false: roles do not limit this kind, all of it can be used.' }
+        '400': { description: 'INVALID_ACCESS_KIND or INVALID_PAGE' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'USER_NOT_FOUND or API_KEY_NOT_FOUND' }
+        '409': { description: 'API_KEY_NOT_ACTIVE' }
+
+  /accounts/{accountId}/users/{username}/roles/{roleName}:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: roleName
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Accounts]
+      summary: Take a gateway role from a user
+      description: Their API keys lose it at once.
+      responses:
+        '200': { description: The user }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'USER_ROLES_FORBIDDEN, or API_KEY_NOT_ALLOWED when called with an API key.' }
+        '404': { description: 'USER_NOT_FOUND, or ROLE_NOT_ASSIGNED when the user does not have it.' }
 
   /accounts/{accountId}/users/{username}/apikey:
     parameters:

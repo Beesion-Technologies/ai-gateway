@@ -242,6 +242,52 @@ describe('AuthorizationService', () => {
             await expect(service.updatePermission({ name: 'ghost' })).rejects.toThrow('Permission "ghost" not found');
         });
 
+        test('every kind of grant is stored on create, load and update, and resolved for the role', async () => {
+            const grants = { tools: ['git__*'], skills: ['agent__ask'], resources: ['file:///a'], prompts: ['sum'], methods: ['mcp.*'], models: ['claude-*'], connections: ['git'] };
+            expect(await service.createPermission('all', grants)).toEqual({ name: 'all', extends: [], ...grants });
+            await service.load({ permissions: [{ name: 'seed', resources: ['file:///b'], connections: ['crm'] }], roles: [{ name: 'r', permissions: ['all', 'seed'] }] });
+            await service.updatePermission({ name: 'seed', prompts: ['tr'] });
+            expect(await service.listGrantsForRole('r')).toEqual({ ...grants, resources: ['file:///a', 'file:///b'], prompts: ['sum', 'tr'], connections: ['crm', 'git'] });
+            expect((await service.listGrantsForRole('ghost')).tools).toEqual([]);
+        });
+
+        test('explainGrants follows the extends of roles and permissions, cycles included, reading each level once', async () => {
+            await service.load({
+                permissions: [{ name: 'read', tools: ['crm__get'], extends: ['base'] }, { name: 'base', tools: ['ping'], extends: ['read'] }, { name: 'write', tools: ['crm__set'] }],
+                roles: [{ name: 'viewer', permissions: ['read'], extends: ['agent'] }, { name: 'agent', permissions: ['write'], extends: ['viewer'] }],
+            });
+            repo.getPermissions = jest.fn(async names => names.map(n => repo.permissions.get(n)).filter(Boolean));
+            const found = (await service.explainGrants(['agent', 'ghost'])).map(({ role, permission, path }) => [role, permission, path.join('>')]);
+            expect(found).toEqual([['agent', 'write', 'agent>write'], ['agent', 'read', 'agent>viewer>read'], ['agent', 'base', 'agent>viewer>read>base']]);
+            expect(repo.getPermissions).toHaveBeenCalledTimes(2);
+        });
+
+        test('checkGrant tells through which grant a role covers a name', async () => {
+            await service.load({ permissions: [{ name: 'p', tools: ['crm__*', 'crm__get'] }], roles: [{ name: 'r', permissions: ['p'] }] });
+            const check = async (kind, name) => { const { allowed, grantedBy, reason } = await service.checkGrant('r', kind, name); return [allowed, grantedBy, reason]; };
+            expect(await check('tools', 'crm__get')).toEqual([true, 'crm__get', 'name']);
+            expect(await check('tools', 'crm__list')).toEqual([true, 'crm__*', 'pattern']);
+            expect(await check('tools', 'git__log')).toEqual([false, null, 'no-match']);
+            expect(await check('skills', 'a__b')).toEqual([false, null, 'no-grants']);
+            await expect(service.checkGrant('r', 'planets', 'x')).rejects.toMatchObject({ code: 'INVALID_GRANT_KIND' });
+            await expect(service.checkGrant('r', 'tools')).rejects.toMatchObject({ code: 'INVALID_GRANT_NAME' });
+            await expect(service.checkGrant('ghost', 'tools', 'x')).rejects.toMatchObject({ httpStatus: 404 });
+        });
+
+        test('an update adds; with replace the lists sent take the place of the stored ones', async () => {
+            await service.createPermission('p', { tools: ['a', 'b'], models: ['m'] });
+            expect((await service.updatePermission({ name: 'p', tools: ['c'] })).tools).toEqual(['a', 'b', 'c']);
+            const replaced = await service.updatePermission({ name: 'p', tools: ['c'], models: [], replace: true });
+            expect(replaced).toMatchObject({ tools: ['c'], models: [] });
+            expect(replaced).not.toHaveProperty('replace');
+            expect((await service.updatePermission({ name: 'p', skills: ['s'], replace: true })).tools).toEqual(['c']); // left out = kept
+            await expect(service.updatePermission({ name: 'p', tools: 'c', replace: true })).rejects.toMatchObject({ httpStatus: 400, code: 'INVALID_GRANTS' });
+
+            await service.createRole('r', { permissions: ['p', 'q'], extends: ['base'] });
+            expect((await service.updateRole({ name: 'r', permissions: ['x'] })).permissions).toEqual(['p', 'q', 'x']);
+            expect(await service.updateRole({ name: 'r', permissions: ['p'], extends: [], replace: true })).toEqual({ name: 'r', permissions: ['p'], extends: [], requiresApproval: [] });
+        });
+
         test('updateRole throws when the role does not exist', async () => {
             await expect(service.updateRole({ name: 'ghost' })).rejects.toThrow('Role "ghost" not found');
         });

@@ -116,6 +116,9 @@ module.exports = class AiGatewayDispatcher {
             case 'a2a.listSkillsForRole':         return this._ai.a2aListSkillsForRole(params.role ?? metadata, metadata);
             case 'a2a.listResourcesForRole':      return this._ai.a2aListResourcesForRole(params.role ?? metadata, metadata);
             case 'a2a.listPromptsForRole':        return this._ai.a2aListPromptsForRole(params.role ?? metadata, metadata);
+            case 'a2a.listGrantsForRole':         return this._ai.a2aListGrantsForRole(params.role ?? metadata, metadata);
+            case 'a2a.listGrantOptions':          return this._ai.a2aListGrantOptions(params, metadata);
+            case 'a2a.checkGrant':                return this._ai.a2aCheckGrant(params, metadata);
 
             // ── A2A: approvals ─────────────────────────────────────────────────
             case 'a2a.getPendingApprovals':       return this._ai.a2aGetPendingApprovals(params.approvedBy, metadata);

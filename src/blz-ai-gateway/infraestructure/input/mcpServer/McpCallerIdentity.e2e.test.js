@@ -7,6 +7,7 @@
  * real builder, real transports, personal API keys (account-apikey next to keycloak-basic, as
  * deployed) and MCP clients over the wire. Only the backend MCP server is fake.
  */
+const AiGatewayMcpWrapper = require('../../../application/facade/AiGatewayMcpWrapper');
 const net = require('net');
 const http = require('http');
 const AiGatewayBuilder = require('../../build/AiGatewayBuilder.js');
@@ -14,6 +15,7 @@ const GatewayFactory = require('../../build/GatewayFactory.js');
 const McpConnectionsConfigParser = require('../../build/McpConnectionsConfigParser.js');
 const McpHttpSseClient = require('../../output/mcpClient/McpHttpSseClient.js');
 const McpWebSocketClient = require('../../output/mcpClient/McpWebSocketClient.js');
+const IdentityResolver = require('../../../application/helper/IdentityResolver.js');
 const Helpers = require('@beesionllc/commons').Helpers;
 
 const KEYS = { juan: 'bz_us_juan', sinrol: 'bz_us_sinrol' };
@@ -100,6 +102,19 @@ describe('MCP transports: the call runs as the authenticated caller', () => {
             expect(calls).toEqual(['getBill']);
         });
 
+        test('tools/list is paged: nextCursor until the last page, only with callable tools', async () => {
+            const wrapper = new AiGatewayMcpWrapper(aiGateway, { pageSize: 1 });
+            const caller = { principal: { username: 'juan', realm_access: { roles: ['reader'] } } };
+            const read = jest.spyOn(aiGateway._mcpGateway, 'getTools');
+            const first = await wrapper.listTools({}, caller);
+            expect(names(first)).toEqual(['bills__getBill']);
+            const last = await wrapper.listTools({ cursor: first.nextCursor }, caller);
+            expect(names(last)).toEqual(['bills__listBills']);
+            expect(last).not.toHaveProperty('nextCursor');
+            expect(read.mock.calls.map(c => c[0])).toEqual([['bills__getBill'], ['bills__listBills']]); // only the page is read
+            read.mockRestore();
+        });
+
         test('a user without roles sees and calls nothing', async () => {
             const client = await connect(transport, KEYS.sinrol);
             expect(names(await client.listTools())).toEqual([]);
@@ -116,6 +131,32 @@ describe('MCP transports: the call runs as the authenticated caller', () => {
             await expect(client.callTool('bills__payBill', {})).rejects.toThrow(/not allowed to call tool/);
         });
 
+        test('a key with its own roles gets only what those grant, and cannot manage keys', async () => {
+            const { id: accountId } = await accounts.getByUsername('juan');
+            await aiGateway.a2aLoadAuthorization({
+                permissions: [{ name: 'bills-pay', tools: ['bills__payBill'] }],
+                roles: [{ name: 'payer', permissions: ['bills-pay'] }],
+            }, web);
+            await aiGateway.accountSetUserRoles(accountId, 'juan', ['reader', 'payer'], web);
+            try {
+                const { apikey } = await accounts.createApiKey(accountId, 'juan', { roles: ['payer'] });
+                const client = await connect(transport, apikey);
+                expect(names(await client.listTools())).toEqual(['bills__payBill']);
+                expect((await client.callTool('bills__payBill', {})).content[0].text).toBe('ok payBill');
+                await expect(client.callTool('bills__getBill', {})).rejects.toThrow(/not allowed to call tool/);
+
+                const principal = { sub: 'juan', roles: ['payer'], realm_access: { roles: ['payer'] }, credentialId: 'ak_1', rolesLimited: true };
+                const key = new IdentityResolver().resolve({ principal });
+                const denied = { httpStatus: 403, code: 'API_KEY_NOT_ALLOWED' };
+                await expect(aiGateway.meCreateApiKey({}, key)).rejects.toMatchObject(denied);
+                await expect(aiGateway.accountRotateApiKey(accountId, 'juan', 'x', {}, key)).rejects.toMatchObject(denied);
+                await expect(aiGateway.accountMyApiKey(key)).rejects.toMatchObject(denied);
+                expect(await aiGateway.meListApiKeys({ origin: { username: 'juan', roles: [] } })).toMatchObject({ roles: ['reader', 'payer'] });
+            } finally {
+                await aiGateway.accountSetUserRoles(accountId, 'juan', ['reader'], web);
+            }
+        });
+
         test('an unknown key does not connect', async () => {
             await expect(connect(transport, 'bz_us_nope')).rejects.toThrow();
         });
@@ -128,6 +169,63 @@ describe('MCP transports: the call runs as the authenticated caller', () => {
         expect((await accounts.resolveUserByApiKey('bz_us_homonym')).roles).toBeUndefined();
         expect((await accounts.resolveUserByApiKey(KEYS.juan)).roles).toEqual(['reader']);
         await accounts.remove(account.id);
+    });
+
+    test('roles of a user are listed, added and taken one by one', async () => {
+        const { id } = await accounts.getByUsername('sinrol');
+        expect(await aiGateway.accountListUserRoles(id, 'sinrol', web)).toMatchObject({ roles: [], available: expect.arrayContaining(['reader']) });
+        await expect(aiGateway.accountAddUserRoles(id, 'sinrol', [], web)).rejects.toMatchObject({ code: 'INVALID_ROLES' });
+        await expect(aiGateway.accountAddUserRoles(id, 'sinrol', ['nope'], web)).rejects.toMatchObject({ code: 'UNKNOWN_ROLE' });
+        await aiGateway.accountAddUserRoles(id, 'sinrol', ['reader'], web);
+        const listed = await aiGateway.accountListUserRoles(id, 'sinrol', web);
+        expect(listed.roles).toEqual([{ name: 'reader', permissions: expect.any(Array), exists: true }]);
+        expect(listed.available).not.toContain('reader');
+        await aiGateway.accountRemoveUserRole(id, 'sinrol', 'reader', web);
+        await expect(aiGateway.accountRemoveUserRole(id, 'sinrol', 'reader', web)).rejects.toMatchObject({ httpStatus: 404, code: 'ROLE_NOT_ASSIGNED' });
+        const key = { origin: { username: 'juan', roles: ['reader'], credentialId: 'ak_1' } };
+        await expect(aiGateway.accountAddUserRoles(id, 'sinrol', ['reader'], key)).rejects.toMatchObject({ code: 'API_KEY_NOT_ALLOWED' });
+        await expect(aiGateway.accountRemoveUserRole(id, 'sinrol', 'reader', key)).rejects.toMatchObject({ code: 'API_KEY_NOT_ALLOWED' });
+    });
+
+    test('access: what a user or one key may use, through which role and permission, searched and paged', async () => {
+        const { id } = await accounts.getByUsername('juan');
+        const tools = await aiGateway.accountListAccess(id, 'juan', { kind: 'tools' }, web);
+        expect(tools).toMatchObject({ enforced: true, roles: ['reader'], total: 2, limit: 20, offset: 0 });
+        expect(tools.items.map(i => i.name)).toEqual(['bills__getBill', 'bills__listBills']);
+        expect(tools.items.map(i => i.description)).toEqual((await aiGateway._mcpGateway.getTools(['bills__getBill', 'bills__listBills'])).map(t => t.description || null));
+        expect(tools.items[0].via[0]).toMatchObject({ role: 'reader', permission: 'bills-read', path: ['reader', 'bills-read'] });
+        const second = await aiGateway.accountListAccess(id, 'juan', { kind: 'tools', limit: '1', offset: '1' }, web);
+        expect([second.items.map(i => i.name), second.total]).toEqual([['bills__listBills'], 2]);
+        expect((await aiGateway.accountListAccess(id, 'juan', { kind: 'tools', q: 'LISTB' }, web)).total).toBe(1);
+        expect((await aiGateway.accountListAccess(id, 'juan', { kind: 'tools', q: 'bills-read' }, web)).total).toBe(2);
+        expect(await aiGateway.accountListAccess(id, 'juan', { kind: 'connections' }, web)).toMatchObject({ enforced: false, items: [{ name: 'bills', via: [] }] });
+
+        const key = await accounts.createApiKey(id, 'juan', { roles: ['reader'], scopes: { tools: ['bills__getBill'] } });
+        expect((await aiGateway.accountListAccess(id, 'juan', { kind: 'tools', apikey: key.id }, web)).items.map(i => i.name)).toEqual(['bills__getBill']);
+        const asKey = { origin: { username: 'juan', roles: ['reader'], credentialId: key.id, scopes: key.scopes } };
+        expect((await aiGateway.meListAccess({ kind: 'tools' }, asKey)).total).toBe(1);
+        await accounts.revokeApiKey(id, 'juan', key.id);
+        await expect(aiGateway.accountListAccess(id, 'juan', { kind: 'tools', apikey: key.id }, web)).rejects.toMatchObject({ httpStatus: 409, code: 'API_KEY_NOT_ACTIVE' });
+
+        await expect(aiGateway.accountListAccess(id, 'juan', { kind: 'planets' }, web)).rejects.toMatchObject({ code: 'INVALID_ACCESS_KIND' });
+        await expect(aiGateway.accountListAccess(id, 'juan', { kind: 'tools', limit: 'x' }, web)).rejects.toMatchObject({ code: 'INVALID_PAGE' });
+        await expect(aiGateway.accountListAccess(id, 'juan', { kind: 'tools' }, { origin: { username: 'sinrol', credentialId: 'ak_1' } })).rejects.toMatchObject({ code: 'API_KEY_NOT_ALLOWED' });
+    });
+
+    test('grant options: patterns, names and what the permission already has; one failing kind does not stop the rest', async () => {
+        await aiGateway.a2aAddPermission('opts', { tools: ['gone__tool'] }, web);
+        const failing = jest.spyOn(aiGateway._mcpGateway, 'searchPrompts').mockRejectedValue(new Error('down'));
+        try {
+            const options = await aiGateway.a2aListGrantOptions({ permission: 'opts', role: 'reader' }, web);
+            expect(options.tools).toEqual(expect.arrayContaining(['*', 'bills__*', 'bills__getBill', 'gone__tool']));
+            expect(options.connections).toContain('bills');
+            expect(options.permissions).not.toContain('opts');
+            expect(options.roles).not.toContain('reader');
+            expect(options.unavailable).toEqual(['prompts']);
+        } finally {
+            failing.mockRestore();
+            await aiGateway.a2aDeletePermission('opts', web);
+        }
     });
 
     test('roles are validated, survive re-seeding the user and can be removed', async () => {
@@ -154,7 +252,11 @@ describe('MCP transports: the call runs as the authenticated caller', () => {
         const scoped = { origin: { ...key.origin, scopes: { tools: ['bills__getBill'] } } };
         await expect(aiGateway.meCreateApiKey({}, scoped)).rejects.toMatchObject(denied);
         await expect(aiGateway.accountMyApiKey(scoped)).rejects.toMatchObject(denied);
+        // Without roles of its own, a user's key has none to choose; with them, choosing is required.
         expect((await aiGateway.meCreateApiKey({}, key)).apikey).toMatch(/^bz_us_/);
+        const juan = { origin: { username: 'juan', roles: ['reader'], credentialId: 'ak_2' } };
+        await expect(aiGateway.meCreateApiKey({ roles: [] }, juan)).rejects.toMatchObject({ httpStatus: 400, code: 'ROLES_REQUIRED' });
+        expect((await aiGateway.meCreateApiKey({ roles: ['reader'] }, juan)).roles).toEqual(['reader']);
     });
 
     test('security.userRoleAdminRoles, when set, limits who assigns roles', async () => {

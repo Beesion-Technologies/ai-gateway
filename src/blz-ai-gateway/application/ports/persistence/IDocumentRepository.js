@@ -31,6 +31,10 @@ module.exports = class IDocumentRepository {
     async deleteByConnection(connectionName) { throw new Error('not implemented'); }
     /** Every document of a connection, disabled and deleted included — @returns {Promise<object[]>} */
     async findByConnection(connectionName)   { throw new Error('not implemented'); }
+    /** Names in use (not deleted nor disabled), sorted — @returns {Promise<string[]>} */
+    async listNames(opts)                    { throw new Error('not implemented'); }
+    /** Documents by name, sorted, without schema history — @returns {Promise<object[]>} */
+    async getMany(names)                     { throw new Error('not implemented'); }
     /** Cursor-based — for MCP protocol (tools/list, resources/list…)
      *  @returns {Promise<{ records: object[], nextCursor: string|null }>} */
     async list(opts)                         { throw new Error('not implemented'); }

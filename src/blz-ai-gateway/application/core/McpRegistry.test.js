@@ -4,6 +4,7 @@ const McpGateway = require('./McpGateway');
 const ContentGuard = require('./guardrails/ContentGuard');
 const BuiltinContentDetector = require('../../infraestructure/output/guardrails/BuiltinContentDetector');
 const AiGateway = require('../facade/AiGateway');
+const MemoryMcpRepository = require('../../infraestructure/output/repository/mcp/MemoryMcpRepository');
 
 /** In-memory tools store + a fake MCP server whose tools can change between registrations. */
 function setup({ tools, connection = { name: 'crm', implements: ['tools'] } } = {}) {
@@ -103,5 +104,55 @@ describe('MCP registry — tool poisoning', () => {
         expect(stored.get('evil').annotations).toMatchObject({ enabled: false, blocked: ['prompt_injection'] });
         expect(stored.get('weird').annotations).toMatchObject({ enabled: true, flagged: ['violence'] });
         await expect(gateway.callTool('evil', {})).rejects.toMatchObject({ code: 'TOOL_NOT_APPROVED', message: expect.stringContaining('blocked') });
+    });
+});
+
+describe('MCP registry — boot', () => {
+    const connection = { name: 'crm', transport: 'http', implements: ['tools'] };
+    const build = () => {
+        const repo = new MemoryMcpRepository();
+        const conns = new Map();
+        let release;
+        let tools = [tool('a', 'A'), tool('b', 'B')];
+        const client = { listTools: jest.fn(async () => ({ tools: structuredClone(tools), nextCursor: null })) };
+        const gateway = new McpGateway({
+            addConnection: async (c) => { conns.set(c.name, c); },
+            getConnection: async (n) => conns.get(n) ?? null,
+            getClient: async () => client,
+        }, repo, {});
+        gateway.setAccessPolicy(false);
+        return { gateway, repo, client, setTools: (t) => { tools = t; }, hang: () => { client.listTools.mockImplementationOnce(() => new Promise(r => { release = () => r({ tools, nextCursor: null }); })); }, release: () => release() };
+    };
+
+    test('waits the first time; later the stored tools serve while they are refreshed', async () => {
+        const { gateway, hang, release, setTools } = build();
+        expect(await gateway.bootConnection(connection)).toEqual({ background: false });
+        setTools([tool('a', 'A'), tool('c', 'C')]);
+        hang();
+        expect(await gateway.bootConnection(connection)).toEqual({ background: true });
+        expect(await gateway.listCallableToolNames()).toEqual(['a', 'b']);
+        await new Promise(setImmediate);
+        release();
+        await new Promise(setImmediate);
+        expect(await gateway.listCallableToolNames()).toEqual(['a', 'c']);
+    });
+
+    test.each([{ status: 'pending' }, { domain: 'finance' }, { prefix: 'x__' }])('waits when %j changes: who may use the tools depends on it', async (change) => {
+        const { gateway } = build();
+        await gateway.bootConnection(connection);
+        expect(await gateway.bootConnection({ ...connection, ...change })).toEqual({ background: false });
+    });
+
+    test('registering again writes only the tools that changed', async () => {
+        const { gateway, repo, setTools } = build();
+        await gateway.addConnection(connection);
+        const save = jest.spyOn(repo, 'saveTools');
+        await gateway.addConnection(connection);
+        expect(save).not.toHaveBeenCalled();
+        setTools([tool('a', 'A'), tool('b', 'B2')]);
+        await gateway.addConnection(connection);
+        expect(save.mock.calls.map(([ts]) => ts.map(t => t.name))).toEqual([['b']]);
+        expect((await repo.getTool('b')).annotations.schemaHistory).toHaveLength(1);
+        expect((await repo.getTools(['b']))[0].annotations).not.toHaveProperty('schemaHistory');
     });
 });

@@ -42,6 +42,9 @@ module.exports = class MongoDbMcpRepository {
     async deleteToolsByConnection(connectionName) { return this._toolRepository.deleteByConnection(connectionName); }
     /** Every stored tool of a connection, disabled and deleted included (one query). */
     async listToolsByConnection(connectionName)   { return this._toolRepository.findByConnection(connectionName); }
+    /** Names of the tools in use (not deleted nor disabled), sorted. */
+    async listToolNames({ connection, domains } = {}) { return this._toolRepository.listNames({ connection, domains }); }
+    async getTools(names = [], opts)              { return this._toolRepository.getMany(names, opts); }
 
     async saveTool(tool) {
         return this._toolRepository.save({ ...tool, updatedAt: BlzDatetimes.now() });
@@ -53,8 +56,8 @@ module.exports = class MongoDbMcpRepository {
         const result = await this._toolRepository.list({ cursor, connection, domains });
         return { tools: result.records, nextCursor: result.nextCursor };
     }
-    async searchTools({ connection, name, description, tags, domains, limit = 20, offset = 0, view } = {}) {
-        return this._toolRepository.search({ connection, name, description, tags, domains, limit, offset, view });
+    async searchTools({ connection, name, names, description, tags, domains, limit = 20, offset = 0, view } = {}) {
+        return this._toolRepository.search({ connection, name, names, description, tags, domains, limit, offset, view });
     }
 
     // ─── Resources ─────────────────────────────────────────────────────────────

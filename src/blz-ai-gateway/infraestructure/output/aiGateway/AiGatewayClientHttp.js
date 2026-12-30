@@ -156,8 +156,8 @@ module.exports = class AiGatewayClientHttp {
   async a2aDeleteRole(roleName) {
     return await this._fetch('DELETE', `${this._base}/a2a/authorization/roles/${roleName}`); }
 
-  async a2aAddPermission(name, { extends: ext, tools, skills } = {}) {
-    return await this._fetch('POST', `${this._base}/a2a/authorization/permissions`, { name, extends: ext, tools, skills }); }
+  async a2aAddPermission(name, permission = {}) {
+    return await this._fetch('POST', `${this._base}/a2a/authorization/permissions`, { ...permission, name }); }
   async a2aListPermissions() {
     return await this._fetch('GET', `${this._base}/a2a/authorization/permissions`); }
   async a2aGetPermission(permissionName) {

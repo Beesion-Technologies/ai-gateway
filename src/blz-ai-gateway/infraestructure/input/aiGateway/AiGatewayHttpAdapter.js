@@ -80,6 +80,9 @@ const TransportSecurity = require('../TransportSecurity.js');
  *   GET    {prefix}/a2a/authorization/roles/{roleName}/skills
  *   GET    {prefix}/a2a/authorization/roles/{roleName}/resources
  *   GET    {prefix}/a2a/authorization/roles/{roleName}/prompts
+ *   GET    {prefix}/a2a/authorization/roles/{roleName}/grants
+ *   GET    {prefix}/a2a/authorization/roles/{roleName}/check?kind=&name=
+ *   GET    {prefix}/a2a/authorization/grant-options?permission=&role=
  *   POST   {prefix}/a2a/authorization/permissions
  *   GET    {prefix}/a2a/authorization/permissions
  *   GET    {prefix}/a2a/authorization/permissions/{permissionName}
@@ -483,12 +486,26 @@ module.exports = class AiGatewayHttpAdapter {
       method: 'GET', path: `${p}/a2a/authorization/roles/{roleName}/prompts`,
       handler: async (req, h) => this._handle(h, () => this._ai.a2aListPromptsForRole(req.params.roleName, this._metadata(req)))
     });
+    this._server.route({
+      method: 'GET', path: `${p}/a2a/authorization/roles/{roleName}/grants`,
+      handler: async (req, h) => this._handle(h, () => this._ai.a2aListGrantsForRole(req.params.roleName, this._metadata(req)))
+    });
+    this._server.route({
+      method: 'GET', path: `${p}/a2a/authorization/roles/{roleName}/check`,
+      handler: async (req, h) => this._handle(h, () =>
+        this._ai.a2aCheckGrant({ role: req.params.roleName, kind: req.query.kind, name: req.query.name }, this._metadata(req)))
+    });
+    this._server.route({
+      method: 'GET', path: `${p}/a2a/authorization/grant-options`,
+      handler: async (req, h) => this._handle(h, () =>
+        this._ai.a2aListGrantOptions({ permission: req.query.permission, role: req.query.role, patterns: String(req.query.patterns) !== 'false' }, this._metadata(req)))
+    });
 
     this._server.route({
       method: 'POST', path: `${p}/a2a/authorization/permissions`,
       handler: async (req, h) => this._handle(h, () => {
-        const { name, extends: ext, tools, skills } = req.payload || {};
-        return this._ai.a2aAddPermission(name, { extends: ext, tools, skills }, this._metadata(req));
+        const { name, ...permission } = req.payload || {};
+        return this._ai.a2aAddPermission(name, permission, this._metadata(req));
       }, 201)
     });
     this._server.route({
@@ -759,6 +776,21 @@ module.exports = class AiGatewayHttpAdapter {
         this._ai.accountRemoveUser(req.params.accountId, req.params.username, this._metadata(req)))
     });
     this._server.route({
+      method: 'GET', path: `${p}/accounts/{accountId}/users/{username}/roles`,
+      handler: async (req, h) => this._handle(h, () =>
+        this._ai.accountListUserRoles(req.params.accountId, req.params.username, this._metadata(req)))
+    });
+    this._server.route({
+      method: 'POST', path: `${p}/accounts/{accountId}/users/{username}/roles`,
+      handler: async (req, h) => this._handle(h, () =>
+        this._ai.accountAddUserRoles(req.params.accountId, req.params.username, req.payload?.roles, this._metadata(req)))
+    });
+    this._server.route({
+      method: 'DELETE', path: `${p}/accounts/{accountId}/users/{username}/roles/{roleName}`,
+      handler: async (req, h) => this._handle(h, () =>
+        this._ai.accountRemoveUserRole(req.params.accountId, req.params.username, req.params.roleName, this._metadata(req)))
+    });
+    this._server.route({
       method: 'PUT', path: `${p}/accounts/{accountId}/users/{username}/roles`,
       handler: async (req, h) => this._handle(h, () =>
         this._ai.accountSetUserRoles(req.params.accountId, req.params.username, req.payload?.roles, this._metadata(req)))
@@ -774,8 +806,14 @@ module.exports = class AiGatewayHttpAdapter {
         this._ai.accountGenerateApiKey(req.params.accountId, req.params.username, this._metadata(req)))
     });
 
+    // What a user, one of their API keys, or the caller may use, and through which role and permission.
+    this._server.route({ method: 'GET', path: `${p}/accounts/{accountId}/users/{username}/access`,
+      handler: async (req, h) => this._handle(h, () => this._ai.accountListAccess(req.params.accountId, req.params.username, req.query, this._metadata(req))) });
+    this._server.route({ method: 'GET', path: `${p}/me/access`,
+      handler: async (req, h) => this._handle(h, () => this._ai.meListAccess(req.query, this._metadata(req))) });
+
     // Managed API keys (several per user, expiry, scopes, rotation).
-    const keyOpts = (req) => ({ name: req.payload?.name, expiresAt: req.payload?.expiresAt, expiresInDays: req.payload?.expiresInDays, scopes: req.payload?.scopes });
+    const keyOpts = (req) => ({ name: req.payload?.name, expiresAt: req.payload?.expiresAt, expiresInDays: req.payload?.expiresInDays, scopes: req.payload?.scopes, roles: req.payload?.roles });
     const grace = (req) => (req.query?.graceSeconds !== undefined ? { graceSeconds: Number(req.query.graceSeconds) } : {});
     this._server.route({ method: 'GET', path: `${p}/accounts/{accountId}/users/{username}/apikeys`,
       handler: async (req, h) => this._handle(h, () => this._ai.accountListApiKeys(req.params.accountId, req.params.username, this._metadata(req))) });
