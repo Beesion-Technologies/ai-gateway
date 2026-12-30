@@ -10,6 +10,9 @@ for that format.
 The model comes with its own code, which this server runs. `MODEL_REVISION` in `main.py` pins its version: review the code
 of the new version before changing it.
 
+The model is not in the image, and its license is Apache-2.0. The licenses of what the image does include are in
+`/app/THIRD_PARTY_NOTICES.txt`.
+
 ## Run
 
 ```sh

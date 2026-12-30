@@ -8,7 +8,9 @@
 | [`ai-presidio/`](ai-presidio/README.md) | `bee-ai-presidio` | `VERSION` plus the language: `-es`, `-pt`, `-en` |
 | [`ai-moondream/`](ai-moondream/README.md) | `bee-ai-moondream` | `VERSION` |
 
-The images are not published yet: build them from this repository.
+Each release publishes `ai-gateway` to Docker Hub as
+[`beesionllc/ai-gateway`](https://hub.docker.com/r/beesionllc/ai-gateway), for `linux/amd64`. Its tags are the version,
+and `latest` (or `next`, for a pre-release). The other images are not published yet: build them from this repository.
 
 ## Commands
 
@@ -36,3 +38,8 @@ To run a server without a container, install the dependencies of the repository 
 ```sh
 AI_GATEWAY_CONFIG_PATH=./gateway.config.yaml node images/ai-gateway/entrypoint.js
 ```
+
+## Python images
+
+The build writes the licenses of the installed packages in `/app/THIRD_PARTY_NOTICES.txt` (`python-notices.py`), and fails if one
+is not allowed by the project. The models are not in the images: each container downloads its own on first startup.

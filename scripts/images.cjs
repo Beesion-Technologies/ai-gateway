@@ -19,7 +19,7 @@ const ROOT = path.join(__dirname, '..');
 const NODE_IMAGES = ['ai-gateway', 'agent-server', 'mcp-restserver']; // tag: the version of the library
 const PYTHON_IMAGES = ['ai-presidio', 'ai-moondream']; // tag: images/<image>/VERSION
 const PORTS = { 'ai-gateway': '5011 5012 5013 5014 5015', 'agent-server': '4011 4012 4013', 'mcp-restserver': '3011 3012 3013' };
-const PRESIDIO_LANGS = { es: 'es_core_news_md', pt: 'pt_core_news_md', en: 'en_core_web_md' };
+const PRESIDIO_LANGS = ['es', 'pt', 'en'];
 
 const REGISTRY = process.env.IMAGES_REGISTRY || 'localhost';
 const PLATFORM = process.env.IMAGES_PLATFORM || 'linux/amd64';
@@ -37,7 +37,7 @@ function run(cmd, args) {
 const versionOf = name => process.env.IMAGES_TAG ||
     (NODE_IMAGES.includes(name) ? library.version : fs.readFileSync(path.join(ROOT, 'images', name, 'VERSION'), 'utf8').trim());
 // Presidio is one image per language.
-const refsOf = name => (name === 'ai-presidio' ? Object.keys(PRESIDIO_LANGS).map(lang => `-${lang}`) : [''])
+const refsOf = name => (name === 'ai-presidio' ? PRESIDIO_LANGS.map(lang => `-${lang}`) : [''])
     .map(suffix => `${REGISTRY}/bee-${name}:${versionOf(name)}${suffix}`);
 
 // images/<node image>/package.json: `dependencies` = the library's + the server's own `serverDependencies`
@@ -71,9 +71,9 @@ function build(names) {
             run(cli(), ['build', '--platform', PLATFORM, '-f', 'images/node.Dockerfile', '--build-arg', `SERVER=${name}`, '--build-arg', `PORTS=${PORTS[name]}`, '-t', refsOf(name)[0], '.']);
         } else if (name === 'ai-presidio') {
             const presidio = fs.readFileSync(path.join(ROOT, 'images', name, 'VERSION'), 'utf8').trim();
-            Object.entries(PRESIDIO_LANGS).forEach(([lang, model], i) => run(cli(), ['build', '--platform', PLATFORM, '--build-arg', `PRESIDIO_VERSION=${presidio}`,
-                '--build-arg', `LANG_CODE=${lang}`, '--build-arg', `SPACY_MODEL=${model}`, '-t', refsOf(name)[i], `images/${name}`]));
-        } else run(cli(), ['build', '--platform', PLATFORM, '-t', refsOf(name)[0], `images/${name}`]);
+            PRESIDIO_LANGS.forEach((lang, i) => run(cli(), ['build', '--platform', PLATFORM, '-f', `images/${name}/Dockerfile`, '--build-arg', `PRESIDIO_VERSION=${presidio}`,
+                '--build-arg', `LANG_CODE=${lang}`, '-t', refsOf(name)[i], '.']));
+        } else run(cli(), ['build', '--platform', PLATFORM, '-f', `images/${name}/Dockerfile`, '-t', refsOf(name)[0], '.']);
     }
 }
 

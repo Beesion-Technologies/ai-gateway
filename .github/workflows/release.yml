@@ -1,9 +1,13 @@
-# Publishes to npmjs.org when a version tag (v1.2.3 or v1.2.3-rc.1) is pushed.
+# Publishes to npmjs.org and to Docker Hub (beesionllc/ai-gateway) when a version tag (v1.2.3 or
+# v1.2.3-rc.1) is pushed.
 #
-# It uses the secret BEESION_NPM_TOKEN of the "npm" environment, because npm only allows Trusted Publishing
+# npm: it uses the secret BEESION_NPM_TOKEN of the "npm" environment, because npm only allows Trusted Publishing
 # (OIDC, without a token) for a package that already exists. Once it is configured in npm, delete the secret
 # and NODE_AUTH_TOKEN below. It will be tied to this file name and to the "npm" environment.
 # The publish job waits for the approval configured in the "npm" environment.
+#
+# Docker Hub: the "docker" environment has the variable DOCKERHUB_USERNAME and the secret
+# BEESION_DOCKERHUB_TOKEN, an access token with permission to write in beesionllc/ai-gateway.
 name: Release
 
 on:
@@ -81,6 +85,42 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
           if [[ "$PRIVATE_REPOSITORY" == true ]]; then provenance=false; else provenance=true; fi
           npm publish ./release/*.tgz --access public --provenance="$provenance" --tag "$tag"
+
+  image:
+    name: Publish to Docker Hub
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: docker
+    env:
+      CONTAINER_CLI: docker
+      IMAGES_TAG: build
+      REPOSITORY: beesionllc/ai-gateway
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run images:build -- ai-gateway
+      - run: scripts/image-check.sh localhost/bee-ai-gateway:build
+      # Pushes the exact image that was checked. The credentials are only available in this step.
+      # Pre-releases do not become the default version.
+      - name: Push
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.BEESION_DOCKERHUB_TOKEN }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
+          docker login --username "$DOCKERHUB_USERNAME" --password-stdin <<< "$DOCKERHUB_TOKEN"
+          for name in "${GITHUB_REF_NAME#v}" "$tag"; do
+            docker tag localhost/bee-ai-gateway:build "$REPOSITORY:$name"
+            docker push "$REPOSITORY:$name"
+          done
+          docker logout
 
   github-release:
     name: Create the GitHub release
